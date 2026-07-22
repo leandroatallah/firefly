@@ -105,7 +105,7 @@ func (c *FallingPlatformItem) OnTouch(other body.Collidable) {
 		return
 	}
 
-	player, found := c.AppContext().ActorManager.GetPlayer()
+	player, found := c.TypedAppContext().ActorManager.GetPlayer()
 	if !found {
 		return
 	}

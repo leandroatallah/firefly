@@ -69,7 +69,7 @@ func (p *ClimberPlayer) Update(space body.BodiesSpace) error {
 		melee.SetSpace(space)
 		melee.Tick(p.GetCharacter())
 
-		if melee.HandleInput(cmds.Melee, cmds.Dash, cmds.Jump, isGrounded, p.IsDucking()) {
+		if melee.HandleInput(cmds.Melee) {
 			melee.EnterAttackState(p.GetCharacter())
 		}
 	}
@@ -151,11 +151,36 @@ func (p *ClimberPlayer) SetMelee(w *weapon.MeleeWeapon, vfxMgr vfx.Manager) {
 	char := p.GetCharacter()
 	stepStates := kitstates.MeleeAttackStepStates(len(w.Steps()))
 
-	st := meleeengine.InstallState(char, p, w, vfxMgr, kitstates.StateMeleeAttack, kitstates.StateGrounded, actors.Falling, stepStates)
+	policy := climberMeleePolicy{p: p}
+	interrupter := meleeengine.ComboInterrupter(func() bool {
+		c := input.CommandsReader()
+		return c.Dash || c.Jump
+	})
 
-	controller := meleeengine.New(w, st, kitstates.StateMeleeAttack, stepStates, p.meleeStepAnimDuration)
+	st := meleeengine.InstallState(char, p, w, vfxMgr, kitstates.StateMeleeAttack, kitstates.StateGrounded, actors.Falling, stepStates, policy)
+
+	controller := meleeengine.New(w, st, kitstates.StateMeleeAttack, stepStates, p.meleeStepAnimDuration, interrupter, policy)
 	p.SetMeleeController(controller)
 	controller.Install(char)
+}
+
+// climberMeleePolicy implements melee.MeleePolicy for the platformer genre.
+type climberMeleePolicy struct {
+	p *ClimberPlayer
+}
+
+func (c climberMeleePolicy) grounded() bool { return !c.p.IsFalling() && !c.p.IsGoingUp() }
+
+func (c climberMeleePolicy) AllowBuffer() bool       { return c.grounded() }
+func (c climberMeleePolicy) AllowBufferReplay() bool { return c.grounded() }
+func (c climberMeleePolicy) AdvanceCombo() bool      { return c.grounded() }
+func (c climberMeleePolicy) AllowFire() bool         { return !c.p.IsDucking() }
+func (c climberMeleePolicy) AbortSwing() bool        { return c.p.IsDucking() }
+func (c climberMeleePolicy) ReturnState(g, f actors.ActorStateEnum) actors.ActorStateEnum {
+	if c.grounded() {
+		return g
+	}
+	return f
 }
 
 // meleeStepAnimDuration returns the total game-frames for the sprite animation

@@ -37,7 +37,7 @@ func NewCodyPlayer(ctx *app.AppContext) (beatemupkit.BeatEmUpActorEntity, error)
 	}
 
 	rect := builder.BodyRectFromSpriteData(spriteData)
-	character, err := beatemupkit.NewBeatEmUpCharacter(ctx.Assets, stateMap, spriteData, rect, nil)
+	character, err := beatemupkit.NewBeatEmUpCharacter(ctx, ctx.Assets, stateMap, spriteData, rect, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -69,8 +69,7 @@ func (p *CodyPlayer) Update(space body.BodiesSpace) error {
 		melee.SetSpace(space)
 		melee.Tick(p.GetCharacter())
 
-		// TODO: HandleInput has too many unused parameters for different game-genre actors
-		if melee.HandleInput(cmds.Melee, cmds.Dash, cmds.Jump, true, false) {
+		if melee.HandleInput(cmds.Melee) {
 			melee.EnterAttackState(p.GetCharacter())
 		}
 	}
@@ -129,9 +128,9 @@ func (p *CodyPlayer) SetMelee(w *weapon.MeleeWeapon, vfxMgr vfx.Manager) {
 	char := p.GetCharacter()
 	stepStates := kitstates.MeleeAttackStepStates(len(w.Steps()))
 
-	st := meleeengine.InstallState(char, p, w, nil, kitstates.StateMeleeAttack, kitstates.StateGrounded, actors.Falling, stepStates)
+	st := meleeengine.InstallState(char, p, w, nil, kitstates.StateMeleeAttack, kitstates.StateGrounded, actors.Falling, stepStates, nil)
 
-	controller := meleeengine.New(w, st, kitstates.StateMeleeAttack, stepStates, p.meleeStepAnimDuration)
+	controller := meleeengine.New(w, st, kitstates.StateMeleeAttack, stepStates, p.meleeStepAnimDuration, nil, nil)
 	p.SetMeleeController(controller)
 	controller.Install(char)
 }

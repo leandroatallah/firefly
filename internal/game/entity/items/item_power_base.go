@@ -63,7 +63,7 @@ func (p *PowerUpItem) OnTouch(other body.Collidable) {
 		return
 	}
 
-	player, found := p.AppContext().ActorManager.GetPlayer()
+	player, found := p.TypedAppContext().ActorManager.GetPlayer()
 	if !found {
 		return
 	}

@@ -37,8 +37,8 @@ func (s *PhaseRebootScene) OnStart() {
 }
 
 func (s *PhaseRebootScene) freezeAllActors() {
-	if s.AppContext().ActorManager != nil {
-		s.AppContext().ActorManager.ForEach(func(actor actors.ActorEntity) {
+	if s.TypedAppContext().ActorManager != nil {
+		s.TypedAppContext().ActorManager.ForEach(func(actor actors.ActorEntity) {
 			actor.SetFreeze(true)
 		})
 	}
@@ -49,7 +49,7 @@ func (s *PhaseRebootScene) Update() error {
 	s.navigationTrigger.Update()
 
 	if s.navigationTrigger.Trigger() {
-		s.AppContext().SceneManager.NavigateBack(transition.NewFader(0, config.Get().FadeVisibleDuration))
+		s.TypedAppContext().SceneManager.NavigateBack(transition.NewFader(0, config.Get().FadeVisibleDuration))
 	}
 
 	return nil

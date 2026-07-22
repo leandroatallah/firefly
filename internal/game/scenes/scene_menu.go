@@ -65,7 +65,7 @@ func (s *MenuScene) initMenus() {
 			s.isNavigating = true
 			s.navigationTrigger.Enable(timing.FromDuration(time.Second))
 			s.mainMenu.SetVisible(false)
-			s.AppContext().AudioManager.FadeOutCurrentTrack(time.Second)
+			s.TypedAppContext().AudioManager.FadeOutCurrentTrack(time.Second)
 		}
 	})
 	s.mainMenu.AddItem("", func() {
@@ -88,7 +88,7 @@ func (s *MenuScene) initMenus() {
 		} else {
 			cfg.Language = "en"
 		}
-		s.AppContext().I18n.Load(cfg.Language)
+		s.TypedAppContext().I18n.Load(cfg.Language)
 		s.refreshMenuLabels()
 	})
 	s.optionsMenu.AddItem("", func() {
@@ -102,7 +102,7 @@ func (s *MenuScene) initMenus() {
 }
 
 func (s *MenuScene) refreshMenuLabels() {
-	i18n := s.AppContext().I18n
+	i18n := s.TypedAppContext().I18n
 	cfg := config.Get()
 
 	s.mainMenu.UpdateItemLabel(0, i18n.T("menu.start"))
@@ -151,8 +151,8 @@ func (s *MenuScene) Update() error {
 
 	s.navigationTrigger.Update()
 	if s.navigationTrigger.Trigger() {
-		phase, _ := s.AppContext().PhaseManager.GetCurrentPhase()
-		s.AppContext().SceneManager.NavigateTo(
+		phase, _ := s.TypedAppContext().PhaseManager.GetCurrentPhase()
+		s.TypedAppContext().SceneManager.NavigateTo(
 			gamescenephases.SceneTypeForGenre(phase.Genre), transition.NewFader(0, config.Get().FadeVisibleDuration), true,
 		)
 	}
