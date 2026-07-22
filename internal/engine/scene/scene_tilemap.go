@@ -49,13 +49,13 @@ func (s *TilemapScene) OnStart() {
 	s.BaseScene.OnStart()
 
 	// Load phases from context
-	phase, err := s.AppContext().PhaseManager.GetCurrentPhase()
+	phase, err := s.TypedAppContext().PhaseManager.GetCurrentPhase()
 	if err != nil {
 		log.Fatalf("failed to get current phase: %v", err)
 	}
 
 	// Init tilemap
-	tm, err := tilemap.LoadTilemap(s.AppContext().Assets, phase.TilemapPath)
+	tm, err := tilemap.LoadTilemap(s.TypedAppContext().Assets, phase.TilemapPath)
 	if err != nil {
 		log.Fatal(err)
 	}
@@ -91,7 +91,7 @@ func (s *TilemapScene) Tilemap() *tilemap.Tilemap {
 }
 
 func (s *TilemapScene) Audiomanager() audio.Manager {
-	return s.AppContext().AudioManager
+	return s.TypedAppContext().AudioManager
 }
 
 func (s *TilemapScene) SetPlayerStartPosition(p actors.ActorEntity) {
@@ -102,6 +102,10 @@ func (s *TilemapScene) SetPlayerStartPosition(p actors.ActorEntity) {
 		actorHeight := p.Position().Dy()
 		p.SetPosition(x, y-actorHeight)
 	}
+}
+
+func (s *TilemapScene) ResetTilemapImage() {
+	s.Tilemap().ResetImage()
 }
 
 func InitEnemies[T actors.ActorEntity](s *TilemapScene, factory *enemies.EnemyFactory[T]) error {
@@ -117,8 +121,8 @@ func InitEnemies[T actors.ActorEntity](s *TilemapScene, factory *enemies.EnemyFa
 		}
 
 		s.PhysicsSpace().AddBody(enemy)
-		if s.AppContext().ActorManager != nil {
-			s.AppContext().ActorManager.Register(enemy)
+		if s.TypedAppContext().ActorManager != nil {
+			s.TypedAppContext().ActorManager.Register(enemy)
 		}
 	}
 
@@ -138,8 +142,8 @@ func InitNPCs[T actors.ActorEntity](s *TilemapScene, factory *npcs.NpcFactory[T]
 		}
 
 		s.PhysicsSpace().AddBody(npc)
-		if s.AppContext().ActorManager != nil {
-			s.AppContext().ActorManager.Register(npc)
+		if s.TypedAppContext().ActorManager != nil {
+			s.TypedAppContext().ActorManager.Register(npc)
 		}
 	}
 

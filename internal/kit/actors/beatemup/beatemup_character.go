@@ -4,6 +4,7 @@ import (
 	"image"
 	"io/fs"
 
+	"github.com/boilerplate/ebiten-template/internal/engine/app"
 	"github.com/boilerplate/ebiten-template/internal/engine/contracts/animation"
 	"github.com/boilerplate/ebiten-template/internal/engine/data/config"
 	"github.com/boilerplate/ebiten-template/internal/engine/data/schemas"
@@ -53,6 +54,7 @@ func buildFootprints(
 }
 
 func NewBeatEmUpCharacter(
+	ctx *app.AppContext,
 	fsys fs.FS,
 	stateMap map[string]animation.SpriteState,
 	spriteData schemas.SpriteData,
@@ -63,7 +65,7 @@ func NewBeatEmUpCharacter(
 	if err != nil {
 		return nil, err
 	}
-	c := actors.NewCharacter(s, bodyRect)
+	c := actors.NewCharacter(ctx, s, bodyRect)
 	builder.ApplyRenderOffsets(c, spriteData, stateMap)
 	be := &BeatEmUpCharacter{
 		Character:      c,

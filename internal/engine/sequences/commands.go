@@ -85,9 +85,8 @@ type DialogueResetCommand struct {
 }
 
 func (c *DialogueResetCommand) Init(appContext any) {
-	c.dialogueManager = appContext.(*app.AppContext).DialogueManager
-	c.dialogueManager.ClearSpeechAudioQueue()
-	c.dialogueManager.Stop()
+	appContext.(*app.AppContext).DialogueManager.ClearSpeechAudioQueue()
+	appContext.(*app.AppContext).DialogueManager.Stop()
 }
 
 func (c *DialogueResetCommand) Update() bool {

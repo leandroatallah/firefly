@@ -73,61 +73,75 @@ func (g *Game) Update() error {
 		}
 	}
 
+	if !cfg.DisableDebugHotkeys {
+		f6Toggled := inpututil.IsKeyJustPressed(ebiten.KeyF6)
+		if f6Toggled {
+			g.AppContext.IsEnginePaused = !g.AppContext.IsEnginePaused
+		}
+		if g.AppContext.IsEnginePaused && g.AppContext.EnginePausedAdvance == 0 {
+			if !ebiten.IsKeyPressed(ebiten.KeyTab) {
+				return nil
+			}
+		}
+	}
+
 	g.AppContext.FrameCount++
 
-	f1Toggled := inpututil.IsKeyJustPressed(ebiten.KeyF1)
-	if f1Toggled && !g.phaseOverlay.IsOpen() && !g.actorInspector.IsOpen() {
+	if !cfg.DisableDebugHotkeys {
+		f1Toggled := inpututil.IsKeyJustPressed(ebiten.KeyF1)
+		if f1Toggled && !g.phaseOverlay.IsOpen() && !g.actorInspector.IsOpen() {
+			if g.debugOverlay.IsOpen() {
+				g.debugOverlay.Close()
+			} else {
+				g.debugOverlay.Open()
+			}
+		}
+
 		if g.debugOverlay.IsOpen() {
-			g.debugOverlay.Close()
-		} else {
-			g.debugOverlay.Open()
+			if !f1Toggled {
+				g.debugOverlay.Update()
+			}
+			return nil
 		}
-	}
 
-	if g.debugOverlay.IsOpen() {
-		if !f1Toggled {
-			g.debugOverlay.Update()
+		f2Toggled := inpututil.IsKeyJustPressed(ebiten.KeyF2)
+		if f2Toggled && !g.actorInspector.IsOpen() {
+			if g.phaseOverlay.IsOpen() {
+				g.phaseOverlay.Close()
+			} else {
+				g.phaseOverlay.Open()
+			}
 		}
-		return nil
-	}
 
-	f2Toggled := inpututil.IsKeyJustPressed(ebiten.KeyF2)
-	if f2Toggled && !g.actorInspector.IsOpen() {
 		if g.phaseOverlay.IsOpen() {
-			g.phaseOverlay.Close()
-		} else {
-			g.phaseOverlay.Open()
+			if !f2Toggled {
+				g.phaseOverlay.Update()
+			}
+			return nil
 		}
-	}
 
-	if g.phaseOverlay.IsOpen() {
-		if !f2Toggled {
-			g.phaseOverlay.Update()
+		f5Toggled := inpututil.IsKeyJustPressed(ebiten.KeyF5)
+		if f5Toggled {
+			if g.actorInspector.IsOpen() {
+				g.actorInspector.Close()
+			} else {
+				g.actorInspector.Open()
+			}
 		}
-		return nil
-	}
 
-	f5Toggled := inpututil.IsKeyJustPressed(ebiten.KeyF5)
-	if f5Toggled {
 		if g.actorInspector.IsOpen() {
-			g.actorInspector.Close()
-		} else {
-			g.actorInspector.Open()
+			if !f5Toggled {
+				g.actorInspector.Update()
+			}
+			return nil
 		}
-	}
 
-	if g.actorInspector.IsOpen() {
-		if !f5Toggled {
-			g.actorInspector.Update()
+		if inpututil.IsKeyJustPressed(ebiten.KeyF3) {
+			cfg.SlowMo = !cfg.SlowMo
 		}
-		return nil
-	}
-
-	if inpututil.IsKeyJustPressed(ebiten.KeyF3) {
-		cfg.SlowMo = !cfg.SlowMo
-	}
-	if inpututil.IsKeyJustPressed(ebiten.KeyF4) {
-		cfg.FastForward = !cfg.FastForward
+		if inpututil.IsKeyJustPressed(ebiten.KeyF4) {
+			cfg.FastForward = !cfg.FastForward
+		}
 	}
 
 	// Update Dialogue Manager

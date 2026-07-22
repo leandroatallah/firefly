@@ -44,7 +44,7 @@ func newPlatformerTestCharacter(states ...actors.ActorStateEnum) *actors.Charact
 		actors.Dead:    &sprites.Sprite{Image: img},
 	}
 	rect := bodyphysics.NewRect(0, 0, 16, 16)
-	c := actors.NewCharacter(sMap, rect)
+	c := actors.NewCharacter(nil, sMap, rect)
 	c.SetMaxHealth(100)
 	c.SetHealth(100)
 	c.SetMovementTransitionHandler(platformerMovementTransitions)
@@ -187,7 +187,7 @@ func TestPlatformerCharacter_OnJump(t *testing.T) {
 	t.Run("with handler", func(t *testing.T) {
 		// Create a minimal character for testing
 		spriteMap := sprites.SpriteMap{}
-		char := actors.NewCharacter(spriteMap, bodyphysics.NewRect(0, 0, 16, 16))
+		char := actors.NewCharacter(nil, spriteMap, bodyphysics.NewRect(0, 0, 16, 16))
 		character := &PlatformerCharacter{
 			Character: char,
 		}
@@ -212,7 +212,7 @@ func TestPlatformerCharacter_OnJump(t *testing.T) {
 
 	t.Run("without handler", func(t *testing.T) {
 		spriteMap := sprites.SpriteMap{}
-		char := actors.NewCharacter(spriteMap, bodyphysics.NewRect(0, 0, 16, 16))
+		char := actors.NewCharacter(nil, spriteMap, bodyphysics.NewRect(0, 0, 16, 16))
 		character := &PlatformerCharacter{
 			Character: char,
 		}
@@ -226,7 +226,7 @@ func TestPlatformerCharacter_OnJump(t *testing.T) {
 func TestPlatformerCharacter_OnLand(t *testing.T) {
 	t.Run("with handler", func(t *testing.T) {
 		spriteMap := sprites.SpriteMap{}
-		char := actors.NewCharacter(spriteMap, bodyphysics.NewRect(0, 0, 16, 16))
+		char := actors.NewCharacter(nil, spriteMap, bodyphysics.NewRect(0, 0, 16, 16))
 		character := &PlatformerCharacter{
 			Character: char,
 		}
@@ -249,7 +249,7 @@ func TestPlatformerCharacter_OnLand(t *testing.T) {
 
 	t.Run("without handler", func(t *testing.T) {
 		spriteMap := sprites.SpriteMap{}
-		char := actors.NewCharacter(spriteMap, bodyphysics.NewRect(0, 0, 16, 16))
+		char := actors.NewCharacter(nil, spriteMap, bodyphysics.NewRect(0, 0, 16, 16))
 		character := &PlatformerCharacter{
 			Character: char,
 		}
@@ -263,7 +263,7 @@ func TestPlatformerCharacter_OnLand(t *testing.T) {
 func TestPlatformerCharacter_OnFall(t *testing.T) {
 	t.Run("with handler", func(t *testing.T) {
 		spriteMap := sprites.SpriteMap{}
-		char := actors.NewCharacter(spriteMap, bodyphysics.NewRect(0, 0, 16, 16))
+		char := actors.NewCharacter(nil, spriteMap, bodyphysics.NewRect(0, 0, 16, 16))
 		character := &PlatformerCharacter{
 			Character: char,
 		}
@@ -286,7 +286,7 @@ func TestPlatformerCharacter_OnFall(t *testing.T) {
 
 	t.Run("without handler", func(t *testing.T) {
 		spriteMap := sprites.SpriteMap{}
-		char := actors.NewCharacter(spriteMap, bodyphysics.NewRect(0, 0, 16, 16))
+		char := actors.NewCharacter(nil, spriteMap, bodyphysics.NewRect(0, 0, 16, 16))
 		character := &PlatformerCharacter{
 			Character: char,
 		}
@@ -325,7 +325,7 @@ func TestPlatformerCharacter_MovementBlockers(t *testing.T) {
 
 func TestPlatformerCharacter_Fields(t *testing.T) {
 	spriteMap := sprites.SpriteMap{}
-	char := actors.NewCharacter(spriteMap, bodyphysics.NewRect(0, 0, 16, 16))
+	char := actors.NewCharacter(nil, spriteMap, bodyphysics.NewRect(0, 0, 16, 16))
 	character := &PlatformerCharacter{
 		Character: char,
 	}

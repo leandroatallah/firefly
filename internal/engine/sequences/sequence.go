@@ -101,6 +101,9 @@ type CommandData struct {
 	Text     string `json:"text,omitempty"`
 	TextType string `json:"type,omitempty"` // For spawn_text: "overhead" or "screen"
 
+	// Fields for "set_player_state"
+	State string `json:"state,omitempty"`
+
 	// Fields for "camera_shake"
 	Trauma float64 `json:"trauma,omitempty"`
 
@@ -222,11 +225,25 @@ func (cd *CommandData) ToCommand() sequences.Command {
 			Volume: cd.Volume,
 			Loop:   cd.Loop,
 		}
+	case "play_music_fade_in":
+		return &PlayMusicFadeCommand{
+			Path:     cd.Path,
+			Rewind:   cd.MusicRewind,
+			Volume:   cd.Volume,
+			Loop:     cd.Loop,
+			Duration: cd.Duration,
+		}
 	case "pause_all_music":
 		return &PauseAllMusicCommand{}
+	case "stop_all_music":
+		return &StopAllMusicCommand{}
 	case "fadeout_all_music":
 		return &FadeOutAllMusicCommand{
 			Duration: cd.Duration,
+		}
+	case "set_volume":
+		return &SetVolumeCommand{
+			Volume: cd.Volume,
 		}
 	case "spawn_text":
 		return &SpawnTextCommand{
@@ -237,6 +254,8 @@ func (cd *CommandData) ToCommand() sequences.Command {
 			X:        cd.X,
 			Y:        cd.Y,
 		}
+	case "set_player_state":
+		return &SetPlayerStateCommand{State: cd.State}
 	}
 	return nil
 }

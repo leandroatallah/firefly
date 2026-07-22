@@ -62,7 +62,7 @@ func TestNewPlatformerCharacter_AppliesRenderOffsetsFromSpriteData(t *testing.T)
 	asset.RenderOffset = &schemas.SpriteOffset{X: -2, Y: 0}
 	spriteData.Assets["idle"] = asset
 
-	pf, err := platformer.NewPlatformerCharacter(fsys, stateMap, spriteData, bodyRect)
+	pf, err := platformer.NewPlatformerCharacter(nil, fsys, stateMap, spriteData, bodyRect)
 	if err != nil {
 		t.Fatalf("NewPlatformerCharacter: %v", err)
 	}
@@ -88,7 +88,7 @@ func TestNewPlatformerCharacter_AppliesRenderOffsetsAutoMirrorsLeft(t *testing.T
 	asset.RenderOffset = &schemas.SpriteOffset{X: -2, Y: 0}
 	spriteData.Assets["idle"] = asset
 
-	pf, err := platformer.NewPlatformerCharacter(fsys, stateMap, spriteData, bodyRect)
+	pf, err := platformer.NewPlatformerCharacter(nil, fsys, stateMap, spriteData, bodyRect)
 	if err != nil {
 		t.Fatalf("NewPlatformerCharacter: %v", err)
 	}
@@ -113,7 +113,7 @@ func TestNewPlatformerCharacter_NoRenderOffsetIsNoOp(t *testing.T) {
 	fsys, stateMap, spriteData, bodyRect := newPlatformerRenderOffsetFixtures(t)
 	// Intentionally leave RenderOffset nil on every asset.
 
-	pf, err := platformer.NewPlatformerCharacter(fsys, stateMap, spriteData, bodyRect)
+	pf, err := platformer.NewPlatformerCharacter(nil, fsys, stateMap, spriteData, bodyRect)
 	if err != nil {
 		t.Fatalf("NewPlatformerCharacter: %v", err)
 	}

@@ -397,7 +397,7 @@ func TestFromConfig_BeatEmUpJumpForEightDir(t *testing.T) {
 		Jump:     &schemas.JumpConfig{Enabled: ptrBool(true)},
 	}
 
-	skills := FromConfig(cfg, SkillDeps{})
+	skills := FromConfig(nil, cfg, SkillDeps{})
 
 	var foundBeatEmUp, foundPlatform bool
 	for _, sk := range skills {
@@ -433,7 +433,7 @@ func TestFromConfig_JumpSkillForHorizontal(t *testing.T) {
 				Jump:     &schemas.JumpConfig{Enabled: ptrBool(true)},
 			}
 
-			skills := FromConfig(cfg, SkillDeps{})
+			skills := FromConfig(nil, cfg, SkillDeps{})
 
 			var foundBeatEmUp, foundPlatform bool
 			for _, sk := range skills {

@@ -48,6 +48,9 @@ func (d *DashSkill) HandleInput(b body.MovableCollidable, model physicsmovement.
 	if pm == nil {
 		return
 	}
+	if pm.IsInputBlocked() {
+		return
+	}
 	cmds := input.CommandsReader()
 	dashPressed := cmds.Dash
 	if dashPressed && !d.dashPressed {

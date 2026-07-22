@@ -36,6 +36,9 @@ type Tilemap struct {
 	Tilesets     []*Tileset `json:"tilesets"`
 	image        *ebiten.Image
 	imageOptions *ebiten.DrawImageOptions
+
+	// LayerFilter, when set, determines whether a named layer is rendered.
+	LayerFilter func(layerName string) bool
 }
 
 type Property struct {
@@ -100,6 +103,10 @@ func (t *Tilemap) Image(screen *ebiten.Image) (*ebiten.Image, error) {
 	t.Reset(screen)
 
 	return t.image, nil
+}
+
+func (t *Tilemap) ResetImage() {
+	t.image = nil
 }
 
 func (t *Tilemap) ImageOptions() *ebiten.DrawImageOptions {

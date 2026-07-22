@@ -27,7 +27,7 @@ func PreparePlatformer(
 	}
 
 	rect := builder.BodyRectFromSpriteData(spriteData)
-	character, err := NewPlatformerCharacter(ctx.Assets, stateMap, spriteData, rect)
+	character, err := NewPlatformerCharacter(ctx, ctx.Assets, stateMap, spriteData, rect)
 	if err != nil {
 		return nil, schemas.SpriteData{}, actors.StatData{}, nil, fmt.Errorf("failed to create platformer character: %w", err)
 	}

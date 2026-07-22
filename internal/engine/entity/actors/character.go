@@ -7,6 +7,7 @@ import (
 	"github.com/boilerplate/ebiten-template/internal/engine/contracts/animation"
 	"github.com/boilerplate/ebiten-template/internal/engine/contracts/body"
 	contractscombat "github.com/boilerplate/ebiten-template/internal/engine/contracts/combat"
+	"github.com/boilerplate/ebiten-template/internal/engine/contracts/context"
 	"github.com/boilerplate/ebiten-template/internal/engine/debug"
 	"github.com/boilerplate/ebiten-template/internal/engine/entity/actors/movement"
 	bodyphysics "github.com/boilerplate/ebiten-template/internal/engine/physics/body"
@@ -21,6 +22,8 @@ import (
 // actor state machine. It embeds movable/collidable/alive body components and
 // delegates per-frame state transitions to handleState.
 type Character struct {
+	context.ContextProvider
+
 	sprites.SpriteEntity
 
 	*bodyphysics.MovableBody    // primary physics body; owns position and velocity
@@ -75,7 +78,7 @@ func (c *Character) SetMovementTransitionHandler(h func(*Character)) {
 	c.MovementTransitionHandler = h
 }
 
-func NewCharacter(s sprites.SpriteMap, bodyRect *bodyphysics.Rect) *Character { // Modified signature
+func NewCharacter(ctx any, s sprites.SpriteMap, bodyRect *bodyphysics.Rect) *Character { // Modified signature
 	spriteEntity := sprites.NewSpriteEntity(s)
 	b := bodyphysics.NewBody(bodyRect)
 	movable := bodyphysics.NewMovableBody(b)
@@ -97,12 +100,14 @@ func NewCharacter(s sprites.SpriteMap, bodyRect *bodyphysics.Rect) *Character { 
 	alive.SetOwner(c)
 
 	c.StateCollisionManager = space.NewStateCollisionManager[ActorStateEnum](c)
+	c.ContextProvider = &contextHolder{ctx: ctx}
 
 	state, err := c.NewState(Idle)
 	if err != nil {
 		log.Fatal(err)
 	}
 	c.SetState(state)
+	c.SetAppContext(ctx)
 	return c
 }
 
@@ -185,7 +190,7 @@ func (c *Character) NewState(state ActorStateEnum) (ActorState, error) {
 	if inst, ok := c.perActorInstances[state]; ok {
 		return inst, nil
 	}
-	return NewState(c, state)
+	return NewState(c.AppContext(), c, state)
 }
 
 func (c *Character) SetNewState(state ActorStateEnum) error {
@@ -290,6 +295,13 @@ func (c *Character) Update(space body.BodiesSpace) error {
 	c.UpdateMovement(space)
 
 	c.handleState()
+
+	if debug.Enabled("player_state") {
+		if c.ID() == "player" {
+			debug.Watch("player_state", c.ID(), c.state.State())
+		}
+	}
+
 	return nil
 }
 
@@ -394,7 +406,6 @@ func (c *Character) handleState() {
 	if c.MovementTransitionHandler != nil {
 		c.MovementTransitionHandler(c)
 	}
-	debug.Watch("player_state", c.ID(), c.state.State())
 }
 
 func (c *Character) tickInvulnerability() {
@@ -424,6 +435,9 @@ func (c *Character) pollStateContributors() bool {
 	}
 	for _, sc := range c.stateContributors {
 		if target, ok := sc.ContributeState(c.state.State()); ok {
+			if c.state.State() == target {
+				return true
+			}
 			s, err := c.NewState(target)
 			if err != nil {
 				log.Fatal(err)

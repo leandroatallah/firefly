@@ -31,7 +31,7 @@ func TestKitSkillsPackageSurface(t *testing.T) {
 	})
 
 	t.Run("FromConfig_returns_empty_slice_for_nil", func(t *testing.T) {
-		result := kitskills.FromConfig(nil, kitskills.SkillDeps{})
+		result := kitskills.FromConfig(nil, nil, kitskills.SkillDeps{})
 		if result == nil {
 			t.Error("FromConfig should return non-nil slice for nil config")
 		}

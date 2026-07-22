@@ -186,11 +186,27 @@ func TestSequence_ToCommand_Dialogue(t *testing.T) {
 			wantType: "*sequences.PlayMusicCommand",
 		},
 		{
+			name: "play_music_fade_in",
+			cmdData: CommandData{
+				Type:     "play_music_fade_in",
+				Path:     "music.mp3",
+				Duration: 60,
+			},
+			wantType: "*sequences.PlayMusicFadeCommand",
+		},
+		{
 			name: "pause_all_music",
 			cmdData: CommandData{
 				Type: "pause_all_music",
 			},
 			wantType: "*sequences.PauseAllMusicCommand",
+		},
+		{
+			name: "stop_all_music",
+			cmdData: CommandData{
+				Type: "stop_all_music",
+			},
+			wantType: "*sequences.StopAllMusicCommand",
 		},
 		{
 			name: "fadeout_all_music",
@@ -199,6 +215,14 @@ func TestSequence_ToCommand_Dialogue(t *testing.T) {
 				Duration: 60,
 			},
 			wantType: "*sequences.FadeOutAllMusicCommand",
+		},
+		{
+			name: "set_volume",
+			cmdData: CommandData{
+				Type:   "set_volume",
+				Volume: 0.5,
+			},
+			wantType: "*sequences.SetVolumeCommand",
 		},
 		{
 			name: "spawn_text",
@@ -226,6 +250,14 @@ func TestSequence_ToCommand_Dialogue(t *testing.T) {
 				Duration: 60,
 			},
 			wantType: "*sequences.QuakeCommand",
+		},
+		{
+			name: "set_player_state",
+			cmdData: CommandData{
+				Type:  "set_player_state",
+				State: "idle",
+			},
+			wantType: "*sequences.SetPlayerStateCommand",
 		},
 		{
 			name: "unknown",
@@ -436,16 +468,24 @@ func getTypeName(v interface{}) string {
 		return "*sequences.CallSequenceCommand"
 	case *PlayMusicCommand:
 		return "*sequences.PlayMusicCommand"
+	case *PlayMusicFadeCommand:
+		return "*sequences.PlayMusicFadeCommand"
 	case *PauseAllMusicCommand:
 		return "*sequences.PauseAllMusicCommand"
+	case *StopAllMusicCommand:
+		return "*sequences.StopAllMusicCommand"
 	case *FadeOutAllMusicCommand:
 		return "*sequences.FadeOutAllMusicCommand"
+	case *SetVolumeCommand:
+		return "*sequences.SetVolumeCommand"
 	case *CameraShakeCommand:
 		return "*sequences.CameraShakeCommand"
 	case *QuakeCommand:
 		return "*sequences.QuakeCommand"
 	case *SpawnTextCommand:
 		return "*sequences.SpawnTextCommand"
+	case *SetPlayerStateCommand:
+		return "*sequences.SetPlayerStateCommand"
 	default:
 		return "unknown"
 	}

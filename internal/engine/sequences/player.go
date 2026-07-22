@@ -65,7 +65,7 @@ func NewSequencePlayer(appContext *app.AppContext) *SequencePlayer {
 // PlaySequence loads and plays a sequence from a JSON file.
 func (p *SequencePlayer) PlaySequence(filePath string) {
 	debug.Watch("sequence_play", "", filePath)
-	sequence, err := NewSequenceFromFS(p.AppContext().Assets, filePath)
+	sequence, err := NewSequenceFromFS(p.TypedAppContext().Assets, filePath)
 	if err != nil {
 		return
 	}
@@ -157,7 +157,7 @@ func (p *SequencePlayer) play(sequence sequences.Sequence) {
 	}
 
 	if seq, ok := sequence.(*Sequence); ok && seq.BlockPlayerMovement && p.lastBlockingIndex >= 0 && !p.blockedByParent {
-		if player, found := p.AppContext().ActorManager.GetPlayer(); found {
+		if player, found := p.TypedAppContext().ActorManager.GetPlayer(); found {
 			player.BlockMovement()
 		}
 	}
@@ -209,7 +209,7 @@ func (p *SequencePlayer) update() {
 		return
 	}
 
-	ctx := p.AppContext()
+	ctx := p.TypedAppContext()
 
 	// Update fade overlay
 	if ctx != nil && ctx.FadeOverlay != nil {
@@ -296,7 +296,7 @@ func (p *SequencePlayer) advanceToNextCommand() {
 		debug.Log("command_init", "[%d/%d] %s blocking=%v seq=%s",
 			p.currentCommandIndex+1, len(p.currentSequence.Commands()),
 			commandName(nextCommand), isBlocking, p.currentSequencePath)
-		nextCommand.Init(p.AppContext())
+		nextCommand.Init(p.TypedAppContext())
 		if isBlocking {
 			if p.debugActive {
 				p.debugPaused = true
@@ -335,7 +335,7 @@ func (p *SequencePlayer) Stop() {
 	// Unblock player if needed
 	if p.currentSequence != nil && p.currentSequencePath != "" {
 		if seq, ok := p.currentSequence.(*Sequence); ok && seq.BlockPlayerMovement && !p.blockedByParent {
-			if player, found := p.AppContext().ActorManager.GetPlayer(); found {
+			if player, found := p.TypedAppContext().ActorManager.GetPlayer(); found {
 				player.UnblockMovement()
 			}
 		}
@@ -354,7 +354,7 @@ func (p *SequencePlayer) endBlockingPhase() {
 	p.isPlaying = false
 
 	if seq, ok := p.currentSequence.(*Sequence); ok && seq.BlockPlayerMovement && !p.blockedByParent {
-		if player, found := p.AppContext().ActorManager.GetPlayer(); found {
+		if player, found := p.TypedAppContext().ActorManager.GetPlayer(); found {
 			player.UnblockMovement()
 		}
 	}
@@ -375,7 +375,7 @@ func (p *SequencePlayer) Draw(screen *ebiten.Image) {
 }
 
 func (p *SequencePlayer) DrawOver(screen *ebiten.Image) {
-	ctx := p.AppContext()
+	ctx := p.TypedAppContext()
 	if ctx != nil && ctx.FadeOverlay != nil {
 		ctx.FadeOverlay.Draw(screen)
 	}

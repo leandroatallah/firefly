@@ -139,6 +139,7 @@ func (b *MovableBody) Immobile() bool {
 }
 
 func (b *MovableBody) SetImmobile(immobile bool) {
+	debug.Log("set_immobile", fmt.Sprintf("%v", immobile))
 	b.immobile = immobile
 }
 func (b *MovableBody) SetFreeze(freeze bool) {

@@ -40,7 +40,7 @@ func newTestFixtures() (fstest.MapFS, map[string]animation.SpriteState, schemas.
 func TestNewBeatEmUpCharacter_EmbedsCharacterAndMeleeCharacter(t *testing.T) {
 	fsys, stateMap, spriteData, bodyRect := newTestFixtures()
 
-	c, err := beatemup.NewBeatEmUpCharacter(fsys, stateMap, spriteData, bodyRect, nil)
+	c, err := beatemup.NewBeatEmUpCharacter(nil, fsys, stateMap, spriteData, bodyRect, nil)
 	if err != nil {
 		t.Fatalf("NewBeatEmUpCharacter returned error: %v", err)
 	}
@@ -59,7 +59,7 @@ func TestNewBeatEmUpCharacter_EmbedsCharacterAndMeleeCharacter(t *testing.T) {
 func TestNewBeatEmUpCharacter_OwnsBeatEmUpMovementModel(t *testing.T) {
 	fsys, stateMap, spriteData, bodyRect := newTestFixtures()
 
-	c, err := beatemup.NewBeatEmUpCharacter(fsys, stateMap, spriteData, bodyRect, nil)
+	c, err := beatemup.NewBeatEmUpCharacter(nil, fsys, stateMap, spriteData, bodyRect, nil)
 	if err != nil {
 		t.Fatalf("NewBeatEmUpCharacter returned error: %v", err)
 	}
@@ -82,7 +82,7 @@ func TestNewBeatEmUpCharacter_OwnsBeatEmUpMovementModel(t *testing.T) {
 func TestBeatEmUpCharacter_Update_ZeroInput_NoPanic_NoDrift(t *testing.T) {
 	fsys, stateMap, spriteData, bodyRect := newTestFixtures()
 
-	c, err := beatemup.NewBeatEmUpCharacter(fsys, stateMap, spriteData, bodyRect, nil)
+	c, err := beatemup.NewBeatEmUpCharacter(nil, fsys, stateMap, spriteData, bodyRect, nil)
 	if err != nil {
 		t.Fatalf("NewBeatEmUpCharacter returned error: %v", err)
 	}
@@ -115,7 +115,7 @@ func TestBeatEmUpCharacter_Update_ZeroInput_NoPanic_NoDrift(t *testing.T) {
 func TestBeatEmUpCharacter_EightDirSkill_RightInputProducesRightwardVelocity(t *testing.T) {
 	fsys, stateMap, spriteData, bodyRect := newTestFixtures()
 
-	c, err := beatemup.NewBeatEmUpCharacter(fsys, stateMap, spriteData, bodyRect, nil)
+	c, err := beatemup.NewBeatEmUpCharacter(nil, fsys, stateMap, spriteData, bodyRect, nil)
 	if err != nil {
 		t.Fatalf("NewBeatEmUpCharacter returned error: %v", err)
 	}
@@ -193,7 +193,7 @@ func TestBeatEmUpCharacter_Footprint_ReturnsWorldOffsetRect(t *testing.T) {
 	asset.FootprintRect = &schemas.ShapeRect{X: 2, Y: 30, Width: 12, Height: 6}
 	spriteData.Assets["idle"] = asset
 
-	c, err := beatemup.NewBeatEmUpCharacter(fsys, stateMap, spriteData, bodyRect, nil)
+	c, err := beatemup.NewBeatEmUpCharacter(nil, fsys, stateMap, spriteData, bodyRect, nil)
 	if err != nil {
 		t.Fatalf("NewBeatEmUpCharacter: %v", err)
 	}
@@ -213,7 +213,7 @@ func TestBeatEmUpCharacter_Footprint_FallsBackToCollisionUnion(t *testing.T) {
 	fsys, stateMap, spriteData, bodyRect := newFootprintFixtures(t)
 	// Intentionally do NOT set FootprintRect — fallback path under test.
 
-	c, err := beatemup.NewBeatEmUpCharacter(fsys, stateMap, spriteData, bodyRect, nil)
+	c, err := beatemup.NewBeatEmUpCharacter(nil, fsys, stateMap, spriteData, bodyRect, nil)
 	if err != nil {
 		t.Fatalf("NewBeatEmUpCharacter: %v", err)
 	}
@@ -236,7 +236,7 @@ func TestBeatEmUpCharacter_Footprint_FallsBackToCollisionUnion(t *testing.T) {
 func TestBeatEmUpCharacter_Footprint_FallsBackToPositionWhenNoCollisions(t *testing.T) {
 	fsys, stateMap, spriteData, bodyRect := newTestFixtures()
 
-	c, err := beatemup.NewBeatEmUpCharacter(fsys, stateMap, spriteData, bodyRect, nil)
+	c, err := beatemup.NewBeatEmUpCharacter(nil, fsys, stateMap, spriteData, bodyRect, nil)
 	if err != nil {
 		t.Fatalf("NewBeatEmUpCharacter: %v", err)
 	}
@@ -257,7 +257,7 @@ func TestBeatEmUpCharacter_CollisionPosition_FootprintOnly(t *testing.T) {
 	asset.FootprintRect = &schemas.ShapeRect{X: 2, Y: 30, Width: 12, Height: 6}
 	spriteData.Assets["idle"] = asset
 
-	c, err := beatemup.NewBeatEmUpCharacter(fsys, stateMap, spriteData, bodyRect, nil)
+	c, err := beatemup.NewBeatEmUpCharacter(nil, fsys, stateMap, spriteData, bodyRect, nil)
 	if err != nil {
 		t.Fatalf("NewBeatEmUpCharacter: %v", err)
 	}
@@ -280,7 +280,7 @@ func TestBeatEmUpCharacter_CollisionPosition_FallsBackToEmbedded(t *testing.T) {
 	fsys, stateMap, spriteData, bodyRect := newFootprintFixtures(t)
 	// No FootprintRect — fallback path under test.
 
-	c, err := beatemup.NewBeatEmUpCharacter(fsys, stateMap, spriteData, bodyRect, nil)
+	c, err := beatemup.NewBeatEmUpCharacter(nil, fsys, stateMap, spriteData, bodyRect, nil)
 	if err != nil {
 		t.Fatalf("NewBeatEmUpCharacter: %v", err)
 	}
@@ -305,7 +305,7 @@ func TestBeatEmUpCharacter_Footprint_ZeroSizeTreatedAsAbsent(t *testing.T) {
 	asset.FootprintRect = &schemas.ShapeRect{X: 0, Y: 0, Width: 0, Height: 0}
 	spriteData.Assets["idle"] = asset
 
-	c, err := beatemup.NewBeatEmUpCharacter(fsys, stateMap, spriteData, bodyRect, nil)
+	c, err := beatemup.NewBeatEmUpCharacter(nil, fsys, stateMap, spriteData, bodyRect, nil)
 	if err != nil {
 		t.Fatalf("NewBeatEmUpCharacter: %v", err)
 	}
@@ -326,7 +326,7 @@ func TestBeatEmUpCharacter_Footprint_StateChangeUpdatesTarget(t *testing.T) {
 	asset.FootprintRect = &schemas.ShapeRect{X: 2, Y: 30, Width: 12, Height: 6}
 	spriteData.Assets["idle"] = asset
 
-	c, err := beatemup.NewBeatEmUpCharacter(fsys, stateMap, spriteData, bodyRect, nil)
+	c, err := beatemup.NewBeatEmUpCharacter(nil, fsys, stateMap, spriteData, bodyRect, nil)
 	if err != nil {
 		t.Fatalf("NewBeatEmUpCharacter: %v", err)
 	}
@@ -361,7 +361,7 @@ func TestBeatEmUpCharacter_Footprint_FaceLeftDoesNotMirror(t *testing.T) {
 	asset.FootprintRect = &schemas.ShapeRect{X: 2, Y: 30, Width: 12, Height: 6}
 	spriteData.Assets["idle"] = asset
 
-	c, err := beatemup.NewBeatEmUpCharacter(fsys, stateMap, spriteData, bodyRect, nil)
+	c, err := beatemup.NewBeatEmUpCharacter(nil, fsys, stateMap, spriteData, bodyRect, nil)
 	if err != nil {
 		t.Fatalf("NewBeatEmUpCharacter: %v", err)
 	}
@@ -432,7 +432,7 @@ func TestBeatEmUpCharacter_HasCollision_UsesFootprint(t *testing.T) {
 			spriteData.Assets["idle"] = asset
 
 			bodyRect := bodyphysics.NewRect(0, 0, tc.bodySize.X, tc.bodySize.Y)
-			c, err := beatemup.NewBeatEmUpCharacter(fsys, stateMap, spriteData, bodyRect, nil)
+			c, err := beatemup.NewBeatEmUpCharacter(nil, fsys, stateMap, spriteData, bodyRect, nil)
 			if err != nil {
 				t.Fatalf("NewBeatEmUpCharacter: %v", err)
 			}

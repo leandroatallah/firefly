@@ -6,11 +6,30 @@ import (
 
 // MockAudioManager implements audio.Manager for testing
 type MockAudioManager struct {
-	PlayedPaths    []string
-	PausedAllCount int
-	VolumeSet      float64
-	PlayingPaths   map[string]bool
-	LoopSettings   map[string]bool
+	PlayedPaths         []string
+	PausedAllCount      int
+	PausedCurrentCount  int
+	ResumedCurrentCount int
+	FadeOutCurrentCalls int
+	FadeInCurrentCalls  int
+	FadeInCalls         []MockFadeInCall
+	PlayMusicFadeCalls  []MockPlayMusicFadeCall
+	VolumeSet           float64
+	PlayingPaths        map[string]bool
+	LoopSettings        map[string]bool
+	StopAllCount        int
+	StopAllMusicCount   int
+}
+
+type MockFadeInCall struct {
+	Path     string
+	Duration time.Duration
+}
+
+type MockPlayMusicFadeCall struct {
+	Path     string
+	Loop     bool
+	Duration time.Duration
 }
 
 func NewMockAudioManager() *MockAudioManager {
@@ -35,11 +54,32 @@ func (m *MockAudioManager) PlaySoundAtVolume(path string, _ float64) {
 	m.PlayedPaths = append(m.PlayedPaths, path)
 }
 
-func (m *MockAudioManager) PauseCurrentMusic() {}
+func (m *MockAudioManager) PauseCurrentMusic() {
+	m.PausedCurrentCount++
+}
 
-func (m *MockAudioManager) ResumeCurrentMusic() {}
+func (m *MockAudioManager) ResumeCurrentMusic() {
+	m.ResumedCurrentCount++
+}
 
-func (m *MockAudioManager) FadeOutCurrentTrack(_ time.Duration) {}
+func (m *MockAudioManager) FadeOutCurrentTrack(_ time.Duration) {
+	m.FadeOutCurrentCalls++
+}
+
+func (m *MockAudioManager) FadeInCurrentTrack(_ time.Duration) {
+	m.FadeInCurrentCalls++
+}
+
+func (m *MockAudioManager) FadeIn(path string, duration time.Duration) {
+	m.FadeInCalls = append(m.FadeInCalls, MockFadeInCall{Path: path, Duration: duration})
+}
+
+func (m *MockAudioManager) PlayMusicFade(path string, loop bool, duration time.Duration) {
+	m.PlayMusicFadeCalls = append(m.PlayMusicFadeCalls, MockPlayMusicFadeCall{Path: path, Loop: loop, Duration: duration})
+	m.PlayedPaths = append(m.PlayedPaths, path)
+	m.PlayingPaths[path] = true
+	m.LoopSettings[path] = loop
+}
 
 func (m *MockAudioManager) IsPlaying(path string) bool {
 	return m.PlayingPaths[path]
@@ -67,4 +107,10 @@ func (m *MockAudioManager) Stop(path string) {
 
 func (m *MockAudioManager) StopAll() {
 	m.PlayingPaths = make(map[string]bool)
+	m.StopAllCount++
+}
+
+func (m *MockAudioManager) StopAllMusic() {
+	m.PlayingPaths = make(map[string]bool)
+	m.StopAllMusicCount++
 }

@@ -19,6 +19,8 @@ type Controller struct {
 	meleeAttackEnum actors.ActorStateEnum
 	stepStates      []actors.ActorStateEnum
 	animDuration    animDurationFn
+	interrupter     ComboInterrupter
+	policy          MeleePolicy
 
 	heldPrev bool
 	buffered bool
@@ -29,12 +31,16 @@ type Controller struct {
 // meleeAttackEnum is the game-registered state for the main melee swing.
 // stepStates are the per-step animation states (game-registered).
 // animDuration computes frame count for a given combo step index.
+// interrupter polls whether the combo should be reset this frame (nil = no interrupt).
+// policy owns genre-specific decisions (nil = no genre mechanics, all-allow default).
 func New(
 	w *weapon.MeleeWeapon,
 	st *State,
 	meleeAttackEnum actors.ActorStateEnum,
 	stepStates []actors.ActorStateEnum,
 	animDuration animDurationFn,
+	interrupter ComboInterrupter,
+	policy MeleePolicy,
 ) *Controller {
 	return &Controller{
 		weapon:          w,
@@ -42,6 +48,8 @@ func New(
 		meleeAttackEnum: meleeAttackEnum,
 		stepStates:      stepStates,
 		animDuration:    animDuration,
+		interrupter:     interrupter,
+		policy:          policy,
 	}
 }
 
@@ -120,32 +128,35 @@ func (c *Controller) Tick(char *actors.Character) {
 }
 
 // HandleInput processes one frame of melee input. meleeHeld is the raw button
-// state; dashPressed / jumpPressed are edge-detected interrupts; isGrounded and
-// isDucking describe the owner's current posture.
+// state. Genre-specific decisions (interrupt, buffer/fire/combo gating) are
+// delegated to the ComboInterrupter and MeleePolicy installed at construction.
 //
 // Returns true if a melee attack was entered this frame.
-func (c *Controller) HandleInput(meleeHeld, dashPressed, jumpPressed, isGrounded, isDucking bool) bool {
+func (c *Controller) HandleInput(meleeHeld bool) bool {
 	if c.animWait > 0 {
 		c.animWait--
 	}
 
-	if (dashPressed || jumpPressed) && c.weapon.ComboWindowRemaining() > 0 {
+	if c.interrupter != nil && c.interrupter() && c.weapon.ComboWindowRemaining() > 0 {
 		c.weapon.ResetCombo()
 		c.buffered = false
 		c.animWait = 0
 	}
 
 	meleePressed := meleeHeld && !c.heldPrev
-	if meleePressed && isGrounded && (c.weapon.IsSwinging() || c.animWait > 0) {
+
+	allowBuf := c.policy == nil || c.policy.AllowBuffer()
+	if meleePressed && allowBuf && (c.weapon.IsSwinging() || c.animWait > 0) {
 		c.buffered = true
 	}
 
-	entered := false
-	wantFire := c.weapon.CanFire() && !c.weapon.IsSwinging() && c.animWait == 0 && !isDucking &&
-		(meleePressed || (isGrounded && c.buffered && c.weapon.ComboWindowRemaining() > 0))
+	allowFire := c.policy == nil || c.policy.AllowFire()
+	allowReplay := c.policy == nil || c.policy.AllowBufferReplay()
+	wantFire := c.weapon.CanFire() && !c.weapon.IsSwinging() && c.animWait == 0 && allowFire &&
+		(meleePressed || (allowReplay && c.buffered && c.weapon.ComboWindowRemaining() > 0))
 	if wantFire {
-		c.fire(isGrounded)
-		entered = true
+		advance := c.policy == nil || c.policy.AdvanceCombo()
+		c.fire(advance)
 	}
 
 	if !c.weapon.IsSwinging() && c.weapon.ComboWindowRemaining() == 0 && c.animWait == 0 {
@@ -153,13 +164,13 @@ func (c *Controller) HandleInput(meleeHeld, dashPressed, jumpPressed, isGrounded
 	}
 
 	c.heldPrev = meleeHeld
-	return entered
+	return wantFire
 }
 
 // fire advances the combo (if applicable) and transitions the character into
 // the melee attack state. The state's OnStart owns Fire + VFX.
-func (c *Controller) fire(isGrounded bool) {
-	if isGrounded && c.weapon.ComboWindowRemaining() > 0 {
+func (c *Controller) fire(advanceCombo bool) {
+	if advanceCombo && c.weapon.ComboWindowRemaining() > 0 {
 		c.weapon.AdvanceCombo()
 	}
 	animFrames := 0

@@ -375,7 +375,7 @@ func TestSetCharacterStats(t *testing.T) {
 func TestSetCharacterBodies(t *testing.T) {
 	t.Run("success", func(t *testing.T) {
 		actor := newMockActorWithCollision()
-		character := actors.NewCharacter(sprites.SpriteMap{}, bodyphysics.NewRect(0, 0, 16, 16))
+		character := actors.NewCharacter(nil, sprites.SpriteMap{}, bodyphysics.NewRect(0, 0, 16, 16))
 		actor.SetCharacter(character)
 
 		data := schemas.SpriteData{
@@ -422,7 +422,7 @@ func TestSetCharacterBodies(t *testing.T) {
 func TestConfigureCharacter(t *testing.T) {
 	t.Run("success", func(t *testing.T) {
 		actor := newMockActorWithCollision()
-		character := actors.NewCharacter(sprites.SpriteMap{}, bodyphysics.NewRect(0, 0, 16, 16))
+		character := actors.NewCharacter(nil, sprites.SpriteMap{}, bodyphysics.NewRect(0, 0, 16, 16))
 		actor.SetCharacter(character)
 
 		spriteData := schemas.SpriteData{
@@ -471,7 +471,7 @@ func TestConfigureCharacter(t *testing.T) {
 func TestApplyPlatformerPhysics(t *testing.T) {
 	t.Run("success", func(t *testing.T) {
 		actor := newMockActorWithCollision()
-		character := actors.NewCharacter(sprites.SpriteMap{}, bodyphysics.NewRect(0, 0, 16, 16))
+		character := actors.NewCharacter(nil, sprites.SpriteMap{}, bodyphysics.NewRect(0, 0, 16, 16))
 		actor.SetCharacter(character)
 
 		blocker := &mockMovementBlocker{}
@@ -490,7 +490,7 @@ func TestApplyPlatformerPhysics(t *testing.T) {
 func TestApplySkills(t *testing.T) {
 	t.Run("adds skills to character", func(t *testing.T) {
 		actor := newMockActorWithCollision()
-		character := actors.NewCharacter(sprites.SpriteMap{}, bodyphysics.NewRect(0, 0, 16, 16))
+		character := actors.NewCharacter(nil, sprites.SpriteMap{}, bodyphysics.NewRect(0, 0, 16, 16))
 		actor.SetCharacter(character)
 
 		stub := &stubSkill{}
@@ -506,7 +506,7 @@ func TestApplySkills(t *testing.T) {
 
 	t.Run("empty slice is a no-op", func(t *testing.T) {
 		actor := newMockActorWithCollision()
-		character := actors.NewCharacter(sprites.SpriteMap{}, bodyphysics.NewRect(0, 0, 16, 16))
+		character := actors.NewCharacter(nil, sprites.SpriteMap{}, bodyphysics.NewRect(0, 0, 16, 16))
 		actor.SetCharacter(character)
 
 		err := ApplySkills(actor, []skill.Skill{})
@@ -553,7 +553,7 @@ func (m *minimalActor) SetAccelerationAltitude(a int) {}
 // RenderOffset must not register anything (RenderOffset() returns ok=false).
 func TestApplyRenderOffsets_RegistersPerStateOffsets(t *testing.T) {
 	actor := newMockActorWithCollision()
-	character := actors.NewCharacter(sprites.SpriteMap{}, bodyphysics.NewRect(0, 0, 16, 16))
+	character := actors.NewCharacter(nil, sprites.SpriteMap{}, bodyphysics.NewRect(0, 0, 16, 16))
 	actor.SetCharacter(character)
 
 	spriteData := schemas.SpriteData{
@@ -586,7 +586,7 @@ func TestApplyRenderOffsets_RegistersPerStateOffsets(t *testing.T) {
 // the existing actor JSON files (AC-4, AC-8).
 func TestApplyRenderOffsets_NoOpWhenAllOffsetsNil(t *testing.T) {
 	actor := newMockActorWithCollision()
-	character := actors.NewCharacter(sprites.SpriteMap{}, bodyphysics.NewRect(0, 0, 16, 16))
+	character := actors.NewCharacter(nil, sprites.SpriteMap{}, bodyphysics.NewRect(0, 0, 16, 16))
 	actor.SetCharacter(character)
 
 	spriteData := schemas.SpriteData{

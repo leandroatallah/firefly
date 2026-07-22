@@ -36,6 +36,20 @@ import (
 	"github.com/hajimehoshi/ebiten/v2/vector"
 )
 
+// drawBehindActors is implemented by items that must render before actors
+// (e.g. an elevator the player stands in front of) so actors draw on top.
+type drawBehindActors interface {
+	DrawBehindActors() bool
+}
+
+// statefulBody is matched by actor bodies that expose an actor state.
+// Used in the minimal Update path so mock types in tests are still matched.
+type statefulBody interface {
+	body.Collidable
+	State() actors.ActorStateEnum
+	Update(body.BodiesSpace) error
+}
+
 // Player is the minimal interface the scene requires from a platformer player.
 // It is a subset of platformer.PlatformerActorEntity that mock and production
 // types both satisfy.
@@ -71,9 +85,54 @@ type PlatformerPhaseScene struct {
 	// Death sequence
 	deathActive bool
 
-	// OnDeathStarted is called after the death sequence activates. Game layers
-	// set this to spawn VFX and enable navigation triggers.
+	// preserveAcrossReboot is set when PreserveDeathState reports the player died
+	// in a state the game wants to survive the reboot navigation. The next
+	// OnStart invokes RestoreStateOnReboot and clears the flag. Pure kit-level
+	// mechanism; the game layer supplies the predicate and the restore logic.
+	preserveAcrossReboot bool
+
+	// prevPlayerState tracks the player's state from the previous frame so a
+	// death this frame can be attributed to the state they were in before dying.
+	prevPlayerState actors.ActorStateEnum
+
+	// OnDeathStarted is called after the death sequence activates. The game
+	// layer sets this to define the death sequence (VFX, delay, etc.).
 	OnDeathStarted func()
+
+	// OnActorDeath is invoked when a non-player actor enters the Dead state,
+	// just before the kit removes its body from the space. Game layers set this
+	// to spawn per-actor VFX (e.g. enemy death explosion). nil = silent removal.
+	// Uses the engine-level ActorEntity so the hook is genre-agnostic.
+	OnActorDeath func(actors.ActorEntity)
+
+	// OnPlayerWired is invoked once near the end of OnStart, after the player
+	// has been constructed and registered but before collision bodies and the
+	// camera are configured. Game layers use it to register game-specific
+	// actor-state machines and to wire skill-driven side effects (audio,
+	// vignettes, etc.) that need the player instance. nil = no-op.
+	OnPlayerWired func(Player)
+
+	// PreserveDeathState is polled during death detection with the player's
+	// state from the previous frame. Returning true marks the death as
+	// occurring in a state the game wants to survive the reboot navigation, so
+	// the next OnStart invokes RestoreStateOnReboot. nil = never preserve.
+	PreserveDeathState func(prevState actors.ActorStateEnum) bool
+
+	// RestoreStateOnReboot is invoked at the next OnStart when the previous
+	// death set the preserve flag (see PreserveDeathState). The game restores
+	// the preserved state on the freshly-built player. The flag is cleared
+	// after the call. nil = no-op (the flag still clears).
+	RestoreStateOnReboot func(Player)
+
+	// IsMusicSuppressed is polled by the pause screen to decide whether
+	// resuming background music on unpause would clash with a skill-driven
+	// audio state held by the game. nil = always resume.
+	IsMusicSuppressed func() bool
+
+	// SubscribeGameEvents is invoked from the scene's event subscription pass
+	// with the app event manager, so the game layer can register its own
+	// game-specific events without the kit scene naming them. nil = no-op.
+	SubscribeGameEvents func(em *event.Manager)
 
 	// Screen flipper callbacks. Set up by OnStart when hasFlipper=true.
 	onFlipStart  func()
@@ -189,30 +248,23 @@ func (s *PlatformerPhaseScene) fullOnStart() {
 			log.Fatal(err)
 		}
 		s.player = p
+		s.prevPlayerState = p.State()
 		// Production players implement actors.ActorEntity; use type assertion.
 		if ae, ok := any(p).(actors.ActorEntity); ok {
 			s.appCtx.ActorManager.Register(ae)
 			s.appCtx.ActorManager.RegisterPrimary(ae)
 		}
 		s.space.AddBody(p)
-		s.OnDeathStarted = func() {
-			if s.appCtx.VFX != nil {
-				deathX, deathY := s.player.GetPositionMin()
-				deathW, deathH := s.player.GetShape().Width(), s.player.GetShape().Height()
-				s.appCtx.VFX.SpawnDeathExplosion(
-					float64(deathX)+float64(deathW)/2,
-					float64(deathY)+float64(deathH)/2,
-					50,
-				)
-			}
-			s.deathTrigger.Enable(timing.FromDuration(time.Second))
-		}
 		if phase, err := s.appCtx.PhaseManager.GetCurrentPhase(); err == nil && phase.BlockPlayerMovement {
 			if pl, ok := s.appCtx.ActorManager.GetPlayer(); ok {
 				pl.BlockMovement()
 			}
 		}
 	}
+
+	s.buildPauseScreen()
+	s.buildSequencePlayer()
+	s.initGoal()
 
 	if s.initActors != nil {
 		s.initActors(ts)
@@ -223,6 +275,19 @@ func (s *PlatformerPhaseScene) fullOnStart() {
 			ts.SetPlayerStartPosition(ae)
 		}
 	}
+
+	// Let the game layer register game-specific actor states and wire
+	// skill-driven side effects (audio, vignettes) that need the player.
+	if s.OnPlayerWired != nil && s.player != nil {
+		s.OnPlayerWired(s.player)
+	}
+
+	// If the previous run ended in a death the game asked to preserve across
+	// the reboot navigation, replay that state on the freshly-built player.
+	if s.preserveAcrossReboot && s.player != nil && s.RestoreStateOnReboot != nil {
+		s.RestoreStateOnReboot(s.player)
+	}
+	s.preserveAcrossReboot = false
 
 	ts.Tilemap().CreateCollisionBodies(s.space, func(id string) body.Touchable {
 		return bodyphysics.NewTouchTrigger(func() {
@@ -258,9 +323,6 @@ func (s *PlatformerPhaseScene) fullOnStart() {
 		}
 	}
 
-	s.buildPauseScreen()
-	s.buildSequencePlayer()
-	s.initGoal()
 	s.subscribeEvents()
 
 	if s.onStarted != nil {
@@ -299,7 +361,7 @@ func (s *PlatformerPhaseScene) buildPauseScreen() {
 		}
 	})
 	s.pauseScreen.SetOnFinish(func(p *pause.PauseScreen) {
-		if s.appCtx.AudioManager != nil {
+		if s.appCtx.AudioManager != nil && !(s.IsMusicSuppressed != nil && s.IsMusicSuppressed()) {
 			s.appCtx.AudioManager.ResumeCurrentMusic()
 		}
 	})
@@ -370,19 +432,25 @@ func (s *PlatformerPhaseScene) subscribeEvents() {
 		if s.appCtx.VFX == nil {
 			return
 		}
-		if evt, ok := e.(*actorevents.ActorJumpedEvent); ok {
-			s.appCtx.VFX.SpawnJumpPuff(evt.X, evt.Y+1.0, 1)
+		if _, ok := e.(*actorevents.ActorJumpedEvent); ok {
+			// s.appCtx.VFX.SpawnJumpPuff(evt.X, evt.Y+1.0, 1)
 			s.appCtx.AudioManager.PlaySoundAtVolume("assets/audio/Menu_Select.ogg", 0.3)
 		}
 	})
-	em.Subscribe(actorevents.ActorLandedType, func(e event.Event) {
-		if s.appCtx.VFX == nil {
-			return
-		}
-		if evt, ok := e.(*actorevents.ActorLandedEvent); ok {
-			s.appCtx.VFX.SpawnLandingPuff(evt.X, evt.Y+1.0, 1)
-		}
-	})
+	// em.Subscribe(actorevents.ActorLandedType, func(e event.Event) {
+	// 	if s.appCtx.VFX == nil {
+	// 		return
+	// 	}
+	// 	if evt, ok := e.(*actorevents.ActorLandedEvent); ok {
+	// 		s.appCtx.VFX.SpawnLandingPuff(evt.X, evt.Y+1.0, 1)
+	// 	}
+	// })
+
+	// Let the game layer subscribe its own game-specific events (e.g. scripted
+	// skill toggles) without the kit scene naming them.
+	if s.SubscribeGameEvents != nil {
+		s.SubscribeGameEvents(em)
+	}
 }
 
 func (s *PlatformerPhaseScene) canPause() bool {
@@ -450,8 +518,13 @@ func (s *PlatformerPhaseScene) Update() error {
 	}
 	for _, i := range s.space.Bodies() {
 		switch b := i.(type) {
-		case platformer.PlatformerActorEntity:
+		case statefulBody:
 			if b.State() == actors.Dead {
+				if s.OnActorDeath != nil {
+					if ae, ok := b.(actors.ActorEntity); ok {
+						s.OnActorDeath(ae)
+					}
+				}
 				s.space.RemoveBody(i)
 				continue
 			}
@@ -490,6 +563,9 @@ func (s *PlatformerPhaseScene) fullUpdate() error {
 	}
 	if s.hasPlayer && s.player != nil && !s.deathActive &&
 		(s.player.State() == s.dyingState || s.player.State() == s.deadState) {
+		if s.PreserveDeathState != nil && s.PreserveDeathState(s.prevPlayerState) {
+			s.preserveAcrossReboot = true
+		}
 		s.startDeathSequence()
 	}
 	s.completionTrigger.Update()
@@ -508,7 +584,7 @@ func (s *PlatformerPhaseScene) fullUpdate() error {
 		s.camera.CamDebug()
 	}
 	if s.completionTrigger.Trigger() {
-		s.appCtx.CompleteCurrentPhase(nil, true)
+		s.appCtx.CompleteCurrentPhase(transition.NewFader(0, config.Get().FadeVisibleDuration), true)
 	}
 	s.camera.Update()
 	if err := s.tilemapScene.BaseScene.Update(); err != nil {
@@ -520,10 +596,8 @@ func (s *PlatformerPhaseScene) fullUpdate() error {
 		switch b := i.(type) {
 		case platformer.PlatformerActorEntity:
 			if b.State() == actors.Dead {
-				if s.appCtx.VFX != nil {
-					x, y := b.GetPositionMin()
-					w, h := b.GetShape().Width(), b.GetShape().Height()
-					s.appCtx.VFX.SpawnDeathExplosion(float64(x)+float64(w)/2, float64(y)+float64(h)/2, 30)
+				if s.OnActorDeath != nil {
+					s.OnActorDeath(b)
 				}
 				space.RemoveBody(i)
 				continue
@@ -546,10 +620,14 @@ func (s *PlatformerPhaseScene) fullUpdate() error {
 	if s.appCtx.ProjectileManager != nil {
 		s.appCtx.ProjectileManager.Update()
 	}
-	if s.hasPlayer && s.player != nil {
+	if s.hasPlayer && s.player != nil && space.Find(s.player.ID()) != nil {
 		space.ResolveCollisions(s.player)
 	}
 	space.ProcessRemovals()
+
+	if s.hasPlayer && s.player != nil {
+		s.prevPlayerState = s.player.State()
+	}
 	return nil
 }
 
@@ -612,7 +690,9 @@ func (s *PlatformerPhaseScene) Draw(screen *ebiten.Image) {
 }
 
 func (s *PlatformerPhaseScene) DrawOver(screen *ebiten.Image) {
-	s.sequencePlayer.DrawOver(screen)
+	if s.sequencePlayer != nil {
+		s.sequencePlayer.DrawOver(screen)
+	}
 }
 
 func (s *PlatformerPhaseScene) fullDraw(screen *ebiten.Image) {
@@ -620,7 +700,26 @@ func (s *PlatformerPhaseScene) fullDraw(screen *ebiten.Image) {
 	tilemapImg, _ := s.tilemapScene.Tilemap().Image(screen)
 	s.camera.Draw(tilemapImg, s.tilemapScene.Tilemap().ImageOptions(), screen)
 	space := s.space
-	for _, b := range draworder.SortByGroundY(space.Bodies()) {
+	sorted := draworder.SortByGroundY(space.Bodies())
+	// Pass 1: items that opt into drawing behind actors (e.g. elevators) so
+	// overlapping actors (the player) are rendered on top.
+	for _, b := range sorted {
+		sb, ok := b.(items.Item)
+		if !ok || sb.IsRemoved() {
+			continue
+		}
+		if behind, ok := b.(drawBehindActors); !ok || !behind.DrawBehindActors() {
+			continue
+		}
+		opts := sb.ImageOptions()
+		sb.UpdateImageOptions()
+		s.camera.Draw(sb.Image(), opts, screen)
+		if config.Get().CollisionBox {
+			s.camera.DrawCollisionBox(screen, sb)
+		}
+	}
+	// Pass 2: actors and remaining items, Y-sorted.
+	for _, b := range sorted {
 		switch sb := b.(type) {
 		case platformer.PlatformerActorEntity:
 			opts := sb.ImageOptions()
@@ -631,6 +730,9 @@ func (s *PlatformerPhaseScene) fullDraw(screen *ebiten.Image) {
 			}
 		case items.Item:
 			if sb.IsRemoved() {
+				continue
+			}
+			if behind, ok := b.(drawBehindActors); ok && behind.DrawBehindActors() {
 				continue
 			}
 			opts := sb.ImageOptions()
@@ -715,6 +817,10 @@ func (s *PlatformerPhaseScene) SetDebugDrawHook(f func(*ebiten.Image)) {
 // skipped and the provided goal is used as-is.
 func (s *PlatformerPhaseScene) SetGoal(g phases.Goal) { s.customGoal = g }
 
+// Goal returns the active goal installed during scene start. Exposed so the
+// game-layer InitActors hook can wire item callbacks (e.g. elevator endpoint).
+func (s *PlatformerPhaseScene) Goal() phases.Goal { return s.goal }
+
 // SetEndpointHandler installs a game-layer handler invoked on endpoint touch
 // before the kit's built-in SPIKE/CUTSCENE/default logic. Return true to
 // indicate the touch was handled and suppress the default behavior.
@@ -747,6 +853,12 @@ func (s *PlatformerPhaseScene) PlaySequence(path string) {
 // can schedule phase completion through the same path as built-in goals.
 func (s *PlatformerPhaseScene) EnableCompletionTrigger(frames int) {
 	s.completionTrigger.Enable(frames)
+}
+
+// EnableDeathTrigger enables the kit's death delay trigger. The game layer
+// calls this from OnDeathStarted to schedule the reboot scene navigation.
+func (s *PlatformerPhaseScene) EnableDeathTrigger(frames int) {
+	s.deathTrigger.Enable(frames)
 }
 
 // FreezeAllActors freezes every registered actor. Exposed so game-layer goals
@@ -856,6 +968,29 @@ func (s *PlatformerPhaseScene) SetDeathActiveForTest(v bool) {
 	s.deathActive = v
 }
 
+// SetPreserveAcrossRebootForTest seeds the preserve-across-reboot flag for test
+// setup, simulating a prior death the game asked to preserve. Production code
+// should set PreserveDeathState instead — this is for direct lifecycle tests of
+// the OnStart restore path.
+func (s *PlatformerPhaseScene) SetPreserveAcrossRebootForTest(v bool) {
+	s.preserveAcrossReboot = v
+}
+
+// PreserveAcrossRebootForTest reports the current preserve-across-reboot flag.
+func (s *PlatformerPhaseScene) PreserveAcrossRebootForTest() bool {
+	return s.preserveAcrossReboot
+}
+
+// DeathTriggerEnabledForTest reports whether the death delay trigger is enabled.
+func (s *PlatformerPhaseScene) DeathTriggerEnabledForTest() bool {
+	return s.deathTrigger.IsEnabled()
+}
+
+// FlashCountForTest returns the remaining screen-flash frame counter.
+func (s *PlatformerPhaseScene) FlashCountForTest() int {
+	return s.flashCount
+}
+
 // InvokeScreenFlipperOnFlipStartForTest simulates the OnFlipStart callback.
 func (s *PlatformerPhaseScene) InvokeScreenFlipperOnFlipStartForTest() {
 	if s.onFlipStart != nil {
@@ -886,6 +1021,10 @@ func (s *PlatformerPhaseScene) ScreenFlipperForTest() interface{} {
 // CameraIsFixedModeForTest returns true when the camera is in non-follow mode.
 func (s *PlatformerPhaseScene) CameraIsFixedModeForTest() bool {
 	return !s.camera.IsFollowing()
+}
+
+func (s *PlatformerPhaseScene) ResetTilemapImage() {
+	s.tilemapScene.Tilemap().ResetImage()
 }
 
 // --- minimal in-test space implementation -----------------------------------

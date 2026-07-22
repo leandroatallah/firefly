@@ -5,8 +5,19 @@
 package actors
 
 import (
+	"github.com/boilerplate/ebiten-template/internal/engine/contracts/context"
 	"github.com/boilerplate/ebiten-template/internal/engine/entity"
 )
+
+// contextHolder is a tiny, app-package-free ContextProvider implementation so
+// engine packages can store and expose the application context without creating
+// an import cycle with internal/engine/app.
+type contextHolder struct {
+	ctx any
+}
+
+func (h *contextHolder) SetAppContext(ctx any) { h.ctx = ctx }
+func (h *contextHolder) AppContext() any       { return h.ctx }
 
 // ActorState is the interface every concrete state must satisfy.
 type ActorState interface {
@@ -60,14 +71,20 @@ func init() {
 
 // BaseState provides shared bookkeeping (entry count, tick) for all concrete states.
 type BaseState struct {
+	context.ContextProvider
+
 	actor      ActorEntity
 	state      ActorStateEnum
 	entryCount int
 	tick       int
 }
 
-func NewBaseState(actor ActorEntity, state ActorStateEnum) BaseState {
-	return BaseState{actor: actor, state: state}
+func NewBaseState(ctx any, actor ActorEntity, state ActorStateEnum) BaseState {
+	return BaseState{
+		ContextProvider: &contextHolder{ctx: ctx},
+		actor:           actor,
+		state:           state,
+	}
 }
 
 func (s *BaseState) State() ActorStateEnum {

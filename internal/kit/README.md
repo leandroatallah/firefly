@@ -13,7 +13,7 @@ The `kit` layer provides genre-reusable concrete implementations for platformer/
   - `weapon/`: `ProjectileWeapon`, `EnemyShooting`, and a JSON weapon factory.
   - `projectile/`: High-performance projectile manager with lifetime, VFX, and damage hooks.
   - `melee/`: `Controller` + `State` for per-actor melee swings (input buffering, combo, hitbox, VFX).
-- `skills/`: Physics-linked actor abilities (`JumpSkill`, `DashSkill`, `HorizontalMovementSkill`, `ShootingSkill`) plus a JSON `FromConfig` factory. Engine-level contracts (`Skill`, `ActiveSkill`, `SkillBase`) live in `internal/engine/skill/`.
+- `skills/`: Physics-linked actor abilities (`JumpSkill`, `DashSkill`, `HorizontalMovementSkill`, `ShootingSkill`) plus a JSON `FromConfig` factory. `FromConfig` builds only these generic skills; game-specific skills are appended by the game layer through a `SkillDeps.GameSkills` hook so kit never imports `internal/game` (see [ADR-010](../../docs/adr/ADR-010-game-layer-extension-hooks.md)). Engine-level contracts (`Skill`, `ActiveSkill`, `SkillBase`) live in `internal/engine/skill/`.
 - `states/`: Genre-reusable `ActorState` implementations (e.g., `MeleeState`). Parameterised on the caller's enum to avoid coupling to a specific game's state vocabulary.
 - `ui/speech/`: `speech.Manager` — the dialogue orchestrator (typing flow, audio scheduling, skip behaviour). Implements `contracts/dialogue.Manager`. Speech primitives live in `internal/engine/ui/speech/`.
 

@@ -148,6 +148,9 @@ func (s *Space) ResolveCollisions(body body.Collidable) (touching bool, blocking
 		}
 
 		body = s.Find(body.ID())
+		if body == nil {
+			continue
+		}
 		body.OnTouch(other)
 		other.OnTouch(body)
 		touching = true

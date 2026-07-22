@@ -22,6 +22,7 @@ func (s *MockScene) Update() error                 { s.UpdateCount++; return nil
 func (s *MockScene) OnStart()                      { s.StartCount++ }
 func (s *MockScene) OnFinish()                     { s.FinishCount++ }
 func (s *MockScene) SetAppContext(ctx any)         { s.AppContextSet = ctx }
+func (m *MockScene) ResetTilemapImage()            {}
 
 // MockSceneFactory implements navigation.SceneFactory
 type MockSceneFactory struct {
@@ -101,3 +102,4 @@ func (m *MockSceneManager) Update() error {
 }
 func (m *MockSceneManager) CurrentScene() navigation.Scene { return m.CurrentSceneTo }
 func (m *MockSceneManager) IsTransitioning() bool          { return m.Transitioning }
+func (m *MockSceneManager) ResetTilemapImage()             {}

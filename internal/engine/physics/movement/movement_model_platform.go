@@ -223,6 +223,10 @@ func (m *PlatformMovementModel) SetDashActive(active bool, vx int) {
 	m.dashVelocityX = vx
 }
 
+func (m *PlatformMovementModel) GravityEnabled() bool {
+	return m.gravityEnabled
+}
+
 func (m *PlatformMovementModel) SetGravityEnabled(enabled bool) {
 	m.gravityEnabled = enabled
 }

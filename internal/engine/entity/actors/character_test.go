@@ -37,7 +37,7 @@ func TestCharacter_Lifecycle(t *testing.T) {
 	}
 	rect := bodyphysics.NewRect(0, 0, 16, 16)
 
-	c := actors.NewCharacter(sMap, rect)
+	c := actors.NewCharacter(nil, sMap, rect)
 	c.SetID("hero")
 
 	// Test ID was set correctly
@@ -89,7 +89,7 @@ func TestCharacter_StateTransitionOverride(t *testing.T) {
 	img := ebiten.NewImage(1, 1)
 	sMap := sprites.SpriteMap{actors.Idle: &sprites.Sprite{Image: img}}
 	rect := bodyphysics.NewRect(0, 0, 16, 16)
-	c := actors.NewCharacter(sMap, rect)
+	c := actors.NewCharacter(nil, sMap, rect)
 	c.SetMaxHealth(100)
 	c.SetHealth(100)
 
@@ -116,7 +116,7 @@ func TestCharacter_Skills(t *testing.T) {
 	img := ebiten.NewImage(1, 1)
 	sMap := sprites.SpriteMap{actors.Idle: &sprites.Sprite{Image: img}}
 	rect := bodyphysics.NewRect(0, 0, 16, 16)
-	c := actors.NewCharacter(sMap, rect)
+	c := actors.NewCharacter(nil, sMap, rect)
 
 	s := &mockSkill{}
 	c.AddSkill(s)
@@ -139,7 +139,7 @@ func testCharacterWithState(initialState actors.ActorStateEnum) *actors.Characte
 		actors.Exiting: &sprites.Sprite{Image: img},
 	}
 	rect := bodyphysics.NewRect(0, 0, 16, 16)
-	c := actors.NewCharacter(sMap, rect)
+	c := actors.NewCharacter(nil, sMap, rect)
 	c.SetMaxHealth(100)
 	c.SetHealth(100)
 
@@ -395,7 +395,7 @@ func TestCharacter_AddSkill_DebugLog(t *testing.T) {
 		t.Cleanup(debug.Reset)
 		debug.InitFromReader(strings.NewReader(`{"skill_added":true}`))
 
-		c := actors.NewCharacter(sMap, rect)
+		c := actors.NewCharacter(nil, sMap, rect)
 		c.SetID("hero")
 
 		got := captureStdout(t, func() {
@@ -415,7 +415,7 @@ func TestCharacter_AddSkill_DebugLog(t *testing.T) {
 		t.Cleanup(debug.Reset)
 		debug.InitFromReader(strings.NewReader(`{"skill_added":false}`))
 
-		c := actors.NewCharacter(sMap, rect)
+		c := actors.NewCharacter(nil, sMap, rect)
 
 		got := captureStdout(t, func() {
 			c.AddSkill(&mockSkill{})

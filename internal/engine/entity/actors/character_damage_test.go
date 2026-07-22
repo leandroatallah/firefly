@@ -19,7 +19,7 @@ func newTestCharacter(t *testing.T) *actors.Character {
 		actors.Hurted:  &sprites.Sprite{Image: img},
 	}
 	rect := bodyphysics.NewRect(0, 0, 16, 16)
-	c := actors.NewCharacter(sMap, rect)
+	c := actors.NewCharacter(nil, sMap, rect)
 	c.SetMaxHealth(100)
 	c.SetHealth(100)
 	return c

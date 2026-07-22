@@ -36,7 +36,7 @@ func (s *BaseScene) DrawOver(screen *ebiten.Image) {}
 func (s *BaseScene) Update() error {
 	// Update scheduled actions
 	for i := 0; i < len(s.scheduledActions); i++ {
-		if s.AppContext().FrameCount >= s.scheduledActions[i].targetFrame {
+		if s.TypedAppContext().FrameCount >= s.scheduledActions[i].targetFrame {
 			s.scheduledActions[i].action()
 			s.scheduledActions = append(s.scheduledActions[:i], s.scheduledActions[i+1:]...)
 			i--
@@ -46,7 +46,7 @@ func (s *BaseScene) Update() error {
 }
 
 func (s *BaseScene) Schedule(delay time.Duration, action func()) {
-	target := s.AppContext().FrameCount + uint64(timing.FromDuration(delay))
+	target := s.TypedAppContext().FrameCount + uint64(timing.FromDuration(delay))
 	s.scheduledActions = append(s.scheduledActions, scheduledAction{
 		targetFrame: target,
 		action:      action,
@@ -54,9 +54,9 @@ func (s *BaseScene) Schedule(delay time.Duration, action func()) {
 }
 
 func (s *BaseScene) OnStart() {
-	s.AppContext().Space.Clear()
-	if s.AppContext().ActorManager != nil {
-		s.AppContext().ActorManager.Clear()
+	s.TypedAppContext().Space.Clear()
+	if s.TypedAppContext().ActorManager != nil {
+		s.TypedAppContext().ActorManager.Clear()
 	}
 }
 
@@ -72,7 +72,7 @@ func (s *BaseScene) AddBoundaries(boundaries ...body.MovableCollidable) {
 }
 
 func (s *BaseScene) PhysicsSpace() body.BodiesSpace {
-	return s.AppContext().Space
+	return s.TypedAppContext().Space
 }
 
 func (s *BaseScene) EnableKeys() {
@@ -86,7 +86,7 @@ func (s *BaseScene) DisableKeys() {
 // PauseAllMusic pauses all music.
 // Useful for scenes that need to control music manually.
 func (s *BaseScene) PauseAllMusic() {
-	ctx := s.AppContext()
+	ctx := s.TypedAppContext()
 	if ctx == nil || ctx.AudioManager == nil {
 		return
 	}
@@ -106,7 +106,7 @@ func (s *BaseScene) PlayMusicWithLoop(path string, loop bool, rewind bool) {
 		return
 	}
 
-	ctx := s.AppContext()
+	ctx := s.TypedAppContext()
 	if ctx == nil || ctx.AudioManager == nil {
 		return
 	}
@@ -122,3 +122,6 @@ func (s *BaseScene) PlayMusicWithLoop(path string, loop bool, rewind bool) {
 func (s *BaseScene) VFXManager() interface{} {
 	return s.count
 }
+
+// ResetTilemapImage Override in subclasses.
+func (s *BaseScene) ResetTilemapImage() {}

@@ -44,7 +44,54 @@ func stepStates() []actors.ActorStateEnum {
 }
 
 func newController(w *weapon.MeleeWeapon) *melee.Controller {
-	return melee.New(w, nil, meleeAttackEnum, stepStates(), nil)
+	return melee.New(w, nil, meleeAttackEnum, stepStates(), nil, nil, nil)
+}
+
+func newControllerWith(w *weapon.MeleeWeapon, interrupter melee.ComboInterrupter, policy melee.MeleePolicy) *melee.Controller {
+	return melee.New(w, nil, meleeAttackEnum, stepStates(), nil, interrupter, policy)
+}
+
+// ---------------------------------------------------------------------------
+// Test doubles
+// ---------------------------------------------------------------------------
+
+// stubInterrupter is a controllable ComboInterrupter for tests.
+type stubInterrupter struct {
+	trigger bool
+}
+
+func (s *stubInterrupter) fire() bool { return s.trigger }
+
+// stubPolicy is a controllable MeleePolicy for tests. All fields default to
+// "allow" (true) when zero-valued, matching the nil-policy default behavior.
+type stubPolicy struct {
+	allowBuffer       bool
+	allowFire         bool
+	allowBufferReplay bool
+	advanceCombo      bool
+	abortSwing        bool
+	returnState       actors.ActorStateEnum
+}
+
+func newStubPolicy() *stubPolicy {
+	return &stubPolicy{
+		allowBuffer:       true,
+		allowFire:         true,
+		allowBufferReplay: true,
+		advanceCombo:      true,
+	}
+}
+
+func (s *stubPolicy) AllowBuffer() bool       { return s.allowBuffer }
+func (s *stubPolicy) AllowFire() bool         { return s.allowFire }
+func (s *stubPolicy) AllowBufferReplay() bool { return s.allowBufferReplay }
+func (s *stubPolicy) AdvanceCombo() bool      { return s.advanceCombo }
+func (s *stubPolicy) AbortSwing() bool        { return s.abortSwing }
+func (s *stubPolicy) ReturnState(g, _ actors.ActorStateEnum) actors.ActorStateEnum {
+	if s.returnState != 0 {
+		return s.returnState
+	}
+	return g
 }
 
 // ---------------------------------------------------------------------------
@@ -84,49 +131,39 @@ func TestController_HandleInput_EdgeDetect_FiresOnce(t *testing.T) {
 	w := threeStepWeapon()
 	c := newController(w)
 
-	// First frame: held=true from idle → edge → want fire
-	entered := c.HandleInput(true, false, false, true, false)
+	entered := c.HandleInput(true)
 	if !entered {
 		t.Error("frame 1 (first press): HandleInput returned false, want true")
 	}
 
-	// Second frame: held=true again → held-prev=true → no edge → no fire
-	entered = c.HandleInput(true, false, false, true, false)
+	entered = c.HandleInput(true)
 	if entered {
 		t.Error("frame 2 (still held): HandleInput returned true (should not re-fire while held)")
 	}
 
-	// Third frame: released then pressed again
-	_ = c.HandleInput(false, false, false, true, false)
-	// Weapon might be in cooldown after step, so reset for a clean test
+	_ = c.HandleInput(false)
 }
 
 func TestController_HandleInput_Buffer_FiredWhileSwinging(t *testing.T) {
 	const animFrames = 8
 	w := threeStepWeapon()
-	c := melee.New(w, nil, meleeAttackEnum, stepStates(), func(_ int) int { return animFrames })
+	c := melee.New(w, nil, meleeAttackEnum, stepStates(), func(_ int) int { return animFrames }, nil, nil)
 
-	// HandleInput edge-detects the press and sets animWait; State.OnStart would normally
-	// call w.Fire() — simulate that directly so IsSwinging() is true.
-	entered := c.HandleInput(true, false, false, true, false)
+	entered := c.HandleInput(true)
 	if !entered {
 		t.Fatal("precondition: first press must trigger entry")
 	}
 	w.Fire(0, 0, animation.FaceDirectionRight, body.ShootDirectionStraight, 0)
 
-	// While swinging: re-press should buffer.
-	_ = c.HandleInput(false, false, false, true, false) // release
-	c.HandleInput(true, false, false, true, false)      // re-press → buffered
+	_ = c.HandleInput(false)
+	c.HandleInput(true)
 
-	// Drain swing so weapon stops but combo window is open.
 	for w.IsSwinging() {
 		w.Update()
 	}
 
-	// Drain animWait — capture the return so we detect the frame when the
-	// buffer fires (which happens the tick animWait hits 0).
 	for i := 0; i < animFrames+2; i++ {
-		entered = c.HandleInput(false, false, false, true, false)
+		entered = c.HandleInput(false)
 		if entered {
 			break
 		}
@@ -136,16 +173,15 @@ func TestController_HandleInput_Buffer_FiredWhileSwinging(t *testing.T) {
 	}
 }
 
-func TestController_HandleInput_DashInterrupt_ResetsCombo(t *testing.T) {
+func TestController_HandleInput_Interrupter_ResetsCombo(t *testing.T) {
 	const animFrames = 8
 	w := threeStepWeapon()
-	c := melee.New(w, nil, meleeAttackEnum, stepStates(), func(_ int) int { return animFrames })
+	interrupter := &stubInterrupter{}
+	c := newControllerWith(w, interrupter.fire, nil)
 
-	// Fire step 0 (HandleInput + weapon Fire to simulate State.OnStart).
-	c.HandleInput(true, false, false, true, false)
+	c.HandleInput(true)
 	w.Fire(0, 0, animation.FaceDirectionRight, body.ShootDirectionStraight, 0)
 
-	// Run swing to completion so combo window opens.
 	for w.IsSwinging() {
 		w.Update()
 	}
@@ -153,7 +189,6 @@ func TestController_HandleInput_DashInterrupt_ResetsCombo(t *testing.T) {
 		t.Fatal("precondition: combo window must be open after step-0 swing")
 	}
 
-	// Advance combo to step 1.
 	if !w.AdvanceCombo() {
 		t.Fatal("precondition: AdvanceCombo must succeed while window is open")
 	}
@@ -161,18 +196,16 @@ func TestController_HandleInput_DashInterrupt_ResetsCombo(t *testing.T) {
 		t.Fatalf("precondition: StepIndex = %d, want 1", w.StepIndex())
 	}
 
-	// Inject a combo window for the dash-interrupt check (AdvanceCombo zeroes window).
-	// Reopen by firing step 1 and letting it swing out.
 	w.Fire(0, 0, animation.FaceDirectionRight, body.ShootDirectionStraight, 0)
 	for w.IsSwinging() {
 		w.Update()
 	}
 
-	// Dash interrupt during combo window.
-	c.HandleInput(false, true, false, true, false)
+	interrupter.trigger = true
+	c.HandleInput(false)
 
 	if w.StepIndex() != 0 {
-		t.Errorf("after dash interrupt: StepIndex = %d, want 0", w.StepIndex())
+		t.Errorf("after interrupt: StepIndex = %d, want 0", w.StepIndex())
 	}
 }
 
@@ -180,13 +213,115 @@ func TestController_OnInterrupt_ResetsAllState(t *testing.T) {
 	w := threeStepWeapon()
 	c := newController(w)
 
-	// Fire to get non-zero animWait
-	c.HandleInput(true, false, false, true, false)
+	c.HandleInput(true)
 
 	c.OnInterrupt()
 
 	if c.IsBlockingMovement() {
 		t.Error("after OnInterrupt: IsBlockingMovement() = true, want false")
+	}
+}
+
+// ---------------------------------------------------------------------------
+// HandleInput — MeleePolicy gating
+// ---------------------------------------------------------------------------
+
+func TestController_HandleInput_NilPolicy_AllowsFire(t *testing.T) {
+	w := threeStepWeapon()
+	c := newController(w)
+
+	if !c.HandleInput(true) {
+		t.Error("nil policy: HandleInput should allow fire by default")
+	}
+}
+
+func TestController_HandleInput_PolicyAllowFire_False_BlocksFire(t *testing.T) {
+	w := threeStepWeapon()
+	policy := newStubPolicy()
+	policy.allowFire = false
+	c := newControllerWith(w, nil, policy)
+
+	if c.HandleInput(true) {
+		t.Error("AllowFire=false: HandleInput should block fire")
+	}
+}
+
+func TestController_HandleInput_PolicyAllowBuffer_False_BlocksBuffer(t *testing.T) {
+	const animFrames = 8
+	w := threeStepWeapon()
+	policy := newStubPolicy()
+	policy.allowBuffer = false
+	c := melee.New(w, nil, meleeAttackEnum, stepStates(), func(_ int) int { return animFrames }, nil, policy)
+
+	entered := c.HandleInput(true)
+	if !entered {
+		t.Fatal("precondition: first press must trigger entry")
+	}
+	w.Fire(0, 0, animation.FaceDirectionRight, body.ShootDirectionStraight, 0)
+
+	_ = c.HandleInput(false)
+	_ = c.HandleInput(true)
+
+	for w.IsSwinging() {
+		w.Update()
+	}
+
+	for i := 0; i < animFrames+2; i++ {
+		if c.HandleInput(false) {
+			t.Error("AllowBuffer=false: buffered press should not fire")
+			return
+		}
+	}
+}
+
+func TestController_HandleInput_PolicyAllowBufferReplay_False_BlocksBufferedFire(t *testing.T) {
+	const animFrames = 8
+	w := threeStepWeapon()
+	policy := newStubPolicy()
+	policy.allowBufferReplay = false
+	c := melee.New(w, nil, meleeAttackEnum, stepStates(), func(_ int) int { return animFrames }, nil, policy)
+
+	entered := c.HandleInput(true)
+	if !entered {
+		t.Fatal("precondition: first press must trigger entry")
+	}
+	w.Fire(0, 0, animation.FaceDirectionRight, body.ShootDirectionStraight, 0)
+
+	_ = c.HandleInput(false)
+	_ = c.HandleInput(true)
+
+	for w.IsSwinging() {
+		w.Update()
+	}
+
+	for i := 0; i < animFrames+2; i++ {
+		if c.HandleInput(false) {
+			t.Error("AllowBufferReplay=false: buffered press should not fire")
+			return
+		}
+	}
+}
+
+func TestController_HandleInput_PolicyAdvanceCombo_False_RestartsStep0(t *testing.T) {
+	w := threeStepWeapon()
+	policy := newStubPolicy()
+	policy.advanceCombo = false
+	c := newControllerWith(w, nil, policy)
+
+	if !c.HandleInput(true) {
+		t.Fatal("precondition: first press must trigger entry")
+	}
+	w.Fire(0, 0, animation.FaceDirectionRight, body.ShootDirectionStraight, 0)
+
+	for w.IsSwinging() {
+		w.Update()
+	}
+
+	if c.HandleInput(true) {
+		t.Error("AdvanceCombo=false: second press should not advance combo")
+	}
+	if w.StepIndex() != 0 {
+		t.Errorf("AdvanceCombo=false: StepIndex = %d, want 0 (restart)", w.StepIndex())
 	}
 }
 

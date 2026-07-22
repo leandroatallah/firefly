@@ -23,6 +23,8 @@ type Scene interface {
 
 	// SetAppContext injects the shared application context into the scene.
 	SetAppContext(appContext any)
+
+	ResetTilemapImage()
 }
 
 // SceneFactory creates Scene instances by type.
@@ -58,6 +60,8 @@ type SceneManager interface {
 	CurrentScene() Scene
 	// IsTransitioning reports whether a scene transition is in progress.
 	IsTransitioning() bool
+
+	ResetTilemapImage()
 }
 
 // Transition defines an animated transition played between scene changes.

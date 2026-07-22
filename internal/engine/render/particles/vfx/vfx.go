@@ -361,14 +361,14 @@ func (m *Manager) Draw(screen *ebiten.Image, cam *camera.Controller) {
 
 // TriggerScreenFlash triggers a screen flash effect on the current scene if it supports it.
 func (m *Manager) TriggerScreenFlash() {
-	if m.AppContext().SceneManager == nil {
+	if m.TypedAppContext().SceneManager == nil {
 		return
 	}
 	// Type assertion to access PhasesScene-specific method
 	type screenFlasher interface {
 		TriggerScreenFlash()
 	}
-	if scene, ok := m.AppContext().SceneManager.CurrentScene().(screenFlasher); ok {
+	if scene, ok := m.TypedAppContext().SceneManager.CurrentScene().(screenFlasher); ok {
 		scene.TriggerScreenFlash()
 	}
 }

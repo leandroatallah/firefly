@@ -80,6 +80,12 @@ type BeatemupPhaseScene struct {
 	// set this to spawn VFX and enable navigation triggers.
 	OnDeathStarted func()
 
+	// OnActorDeath is invoked when a non-player actor enters the Dead state,
+	// just before the kit removes its body from the space. Game layers set this
+	// to spawn per-actor VFX (e.g. enemy death explosion). nil = silent removal.
+	// Uses the engine-level ActorEntity so the hook is genre-agnostic.
+	OnActorDeath func(actors.ActorEntity)
+
 	// Death state tracking.
 	deathActive bool
 
@@ -419,6 +425,11 @@ func (s *BeatemupPhaseScene) Update() error {
 		switch b := i.(type) {
 		case statefulBody:
 			if b.State() == actors.Dead {
+				if s.OnActorDeath != nil {
+					if ae, ok := b.(actors.ActorEntity); ok {
+						s.OnActorDeath(ae)
+					}
+				}
 				s.space.RemoveBody(i)
 				continue
 			}
@@ -482,10 +493,8 @@ func (s *BeatemupPhaseScene) fullUpdate() error {
 		switch b := i.(type) {
 		case beatemupkit.BeatEmUpActorEntity:
 			if b.State() == actors.Dead {
-				if s.appCtx.VFX != nil {
-					x, y := b.GetPositionMin()
-					w, h := b.GetShape().Width(), b.GetShape().Height()
-					s.appCtx.VFX.SpawnDeathExplosion(float64(x)+float64(w)/2, float64(y)+float64(h)/2, 30)
+				if s.OnActorDeath != nil {
+					s.OnActorDeath(b)
 				}
 				space.RemoveBody(i)
 				continue
@@ -771,6 +780,10 @@ func (s *BeatemupPhaseScene) DeathActiveForTest() bool { return s.DeathActive() 
 // EngineCameraForTest returns the underlying engine camera controller.
 func (s *BeatemupPhaseScene) EngineCameraForTest() *enginecamera.Controller {
 	return s.camera
+}
+
+func (s *BeatemupPhaseScene) ResetTilemapImage() {
+	s.tilemapScene.Tilemap().ResetImage()
 }
 
 // --- minimal in-test space implementation -----------------------------------

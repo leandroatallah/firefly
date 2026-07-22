@@ -403,6 +403,7 @@ func TestTrivialUpdateMethods(t *testing.T) {
 		{"StopFollowingCommand", &StopFollowingCommand{}},
 		{"RemoveActorCommand", &RemoveActorCommand{}},
 		{"SetSpeedCommand", &SetSpeedCommand{}},
+		{"SetPlayerStateCommand", &SetPlayerStateCommand{}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -441,4 +442,58 @@ func TestResolveActorTargets_QueryMatchingActors(t *testing.T) {
 	if len(result) != 2 {
 		t.Errorf("expected 2 matching actors, got %d", len(result))
 	}
+}
+
+func TestSetPlayerStateCommand_ValidState(t *testing.T) {
+	ctx, am := setupTestContext()
+	player := &mocks.MockActor{Id: "player"}
+	am.Register(player)
+
+	cmd := &SetPlayerStateCommand{State: "idle"}
+	cmd.Init(ctx)
+
+	if player.LastSetState == nil {
+		t.Fatal("expected player state to be set")
+	}
+	if got := player.LastSetState.State(); got != actors.Idle {
+		t.Errorf("expected state %v, got %v", actors.Idle, got)
+	}
+	if player.StateEnum != actors.Idle {
+		t.Errorf("expected StateEnum %v, got %v", actors.Idle, player.StateEnum)
+	}
+}
+
+func TestSetPlayerStateCommand_CaseInsensitive(t *testing.T) {
+	ctx, am := setupTestContext()
+	player := &mocks.MockActor{Id: "player"}
+	am.Register(player)
+
+	cmd := &SetPlayerStateCommand{State: "  Jump  "}
+	cmd.Init(ctx)
+
+	if got := player.StateEnum; got != actors.Jumping {
+		t.Errorf("expected state %v, got %v", actors.Jumping, got)
+	}
+}
+
+func TestSetPlayerStateCommand_UnknownState(t *testing.T) {
+	ctx, am := setupTestContext()
+	player := &mocks.MockActor{Id: "player"}
+	am.Register(player)
+
+	cmd := &SetPlayerStateCommand{State: "nonexistent_state"}
+	cmd.Init(ctx)
+
+	if player.LastSetState != nil {
+		t.Error("expected no state change for unknown state name")
+	}
+}
+
+func TestSetPlayerStateCommand_NoPlayer(t *testing.T) {
+	ctx, _ := setupTestContext()
+	// No player registered
+
+	cmd := &SetPlayerStateCommand{State: "idle"}
+	// Should not panic
+	cmd.Init(ctx)
 }

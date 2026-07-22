@@ -3,6 +3,7 @@ package kitskills
 import (
 	"github.com/boilerplate/ebiten-template/internal/engine/contracts/body"
 	"github.com/boilerplate/ebiten-template/internal/engine/data/config"
+	"github.com/boilerplate/ebiten-template/internal/engine/debug"
 	"github.com/boilerplate/ebiten-template/internal/engine/input"
 	physicsmovement "github.com/boilerplate/ebiten-template/internal/engine/physics/movement"
 	spacephysics "github.com/boilerplate/ebiten-template/internal/engine/physics/space"
@@ -76,6 +77,10 @@ func (s *JumpSkill) HandleInput(b body.MovableCollidable, model physicsmovement.
 func (s *JumpSkill) Update(b body.MovableCollidable, model physicsmovement.MovementModel) {
 	s.SkillBase.Update(b, model)
 
+	if b.Immobile() {
+		return
+	}
+
 	pm, _ := model.(*physicsmovement.PlatformMovementModel)
 	if pm == nil {
 		return
@@ -90,12 +95,17 @@ func (s *JumpSkill) Update(b body.MovableCollidable, model physicsmovement.Movem
 
 func (s *JumpSkill) tryActivate(b body.MovableCollidable, model *physicsmovement.PlatformMovementModel, space body.BodiesSpace) {
 	cfg := config.Get()
+	if b.Immobile() {
+		return
+	}
+
 	if model.OnGround() || s.coyoteTimeCounter > 0 {
 		force := int(float64(cfg.Physics.JumpForce) * b.JumpForceMultiplier())
 		if force <= 0 {
 			return
 		}
 
+		debug.Log("skill_activated", "skill=PlatformJumpSkill player=%s", b.ID())
 		b.TryJump(force)
 		s.jumpCutPending = true
 

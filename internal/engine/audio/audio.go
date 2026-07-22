@@ -8,6 +8,7 @@ import (
 	"log"
 	"os"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/boilerplate/ebiten-template/internal/engine/data/config"
@@ -34,8 +35,16 @@ type Manager interface {
 	ResumeCurrentMusic()
 	FadeOutAll(duration time.Duration)
 	FadeOutCurrentTrack(duration time.Duration)
+	FadeIn(name string, duration time.Duration)
+	FadeInCurrentTrack(duration time.Duration)
+	PlayMusicFade(name string, loop bool, duration time.Duration)
 	Stop(path string)
 	StopAll()
+	// StopAllMusic stops every track and clears resume state so no source
+	// (loop goroutine, ResumeCurrentMusic, FadeInCurrentTrack) can revive a
+	// stopped track. A track can only be heard again via an explicit
+	// PlayMusic / PlayMusicFade / FadeIn.
+	StopAllMusic()
 }
 
 type AudioItem struct {
@@ -58,6 +67,15 @@ type AudioManager struct {
 	fadeCancel   map[string]context.CancelFunc
 	paused       map[string]bool
 	currentTrack string
+	currentLoop  bool
+
+	// mu guards the concurrent fields above (fadeCancel, paused, audioPlayers,
+	// currentTrack, currentLoop). Background fade / loop goroutines read these
+	// maps while public methods mutate them, so every access takes the lock.
+	// Player methods (Play/Pause/Rewind/SetVolume/IsPlaying/Volume) are
+	// goroutine-safe and are called OUTSIDE the lock to avoid holding it
+	// during long audio operations.
+	mu sync.Mutex
 }
 
 func NewAudioManager() *AudioManager {
@@ -149,11 +167,218 @@ func (am *AudioManager) Add(name string, data []byte) {
 		log.Printf("failed to create audio player: %v", err)
 		return
 	}
+	am.mu.Lock()
 	am.audioPlayers[name] = p
+	am.mu.Unlock()
 }
 
 func (am *AudioManager) PlayMusic(name string, loop bool) {
 	if am.noSound {
+		return
+	}
+
+	am.mu.Lock()
+	if cancel, ok := am.fadeCancel[name]; ok {
+		cancel()
+		delete(am.fadeCancel, name)
+	}
+	if cancel, ok := am.fadeCancel["_all"]; ok {
+		cancel()
+		delete(am.fadeCancel, "_all")
+	}
+
+	player, ok := am.audioPlayers[name]
+	if !ok {
+		am.mu.Unlock()
+		log.Printf("audio player not found: %s", name)
+		return
+	}
+
+	delete(am.paused, name)
+	am.currentTrack = name
+	am.currentLoop = loop
+	vol := am.volume
+	am.mu.Unlock()
+
+	player.SetVolume(vol)
+	player.Rewind()
+	player.Play()
+
+	if loop {
+		am.startLoopGoroutine(name)
+	}
+}
+
+// PlayMusicFade plays background music with a fade-in effect from silence.
+// The track is started at volume 0 and ramped up to the master volume over duration.
+func (am *AudioManager) PlayMusicFade(name string, loop bool, duration time.Duration) {
+	if am.noSound {
+		return
+	}
+
+	am.mu.Lock()
+	if cancel, ok := am.fadeCancel[name]; ok {
+		cancel()
+		delete(am.fadeCancel, name)
+	}
+	if cancel, ok := am.fadeCancel["_all"]; ok {
+		cancel()
+		delete(am.fadeCancel, "_all")
+	}
+
+	player, ok := am.audioPlayers[name]
+	if !ok {
+		am.mu.Unlock()
+		log.Printf("audio player not found: %s", name)
+		return
+	}
+
+	delete(am.paused, name)
+	am.currentTrack = name
+	am.currentLoop = loop
+	am.mu.Unlock()
+
+	player.Rewind()
+	player.SetVolume(0)
+	player.Play()
+
+	am.FadeIn(name, duration)
+}
+
+// startLoopGoroutine launches a background goroutine that rewinds and replays
+// the named track when it finishes. The goroutine exits when a fade is started
+// for this track (via fadeCancel[name]) or the "_all" key, or when the track
+// is paused and then a fade cancels it.
+func (am *AudioManager) startLoopGoroutine(name string) {
+	am.mu.Lock()
+	player, ok := am.audioPlayers[name]
+	am.mu.Unlock()
+	if !ok {
+		return
+	}
+	go func() {
+		for {
+			for player.IsPlaying() {
+				time.Sleep(100 * time.Millisecond)
+				am.mu.Lock()
+				stop := am.fadeCancel[name] != nil || am.fadeCancel["_all"] != nil
+				am.mu.Unlock()
+				if stop {
+					return
+				}
+			}
+			am.mu.Lock()
+			paused := am.paused[name]
+			am.mu.Unlock()
+			if paused {
+				for {
+					time.Sleep(100 * time.Millisecond)
+					am.mu.Lock()
+					if cancel := am.fadeCancel[name]; cancel != nil {
+						delete(am.paused, name)
+						am.mu.Unlock()
+						return
+					}
+					stillPaused := am.paused[name]
+					am.mu.Unlock()
+					if !stillPaused {
+						break
+					}
+				}
+				player.Play()
+				continue
+			}
+			// A stop (StopAllMusic) or fade leaves a sentinel under "_all" or this
+			// track's key; if present, exit instead of reviving the track.
+			am.mu.Lock()
+			stop := am.fadeCancel["_all"] != nil || am.fadeCancel[name] != nil
+			am.mu.Unlock()
+			if stop {
+				return
+			}
+			player.Rewind()
+			player.Play()
+		}
+	}()
+}
+
+func (am *AudioManager) PauseMusic(name string) {
+	am.mu.Lock()
+	player, ok := am.audioPlayers[name]
+	if !ok {
+		am.mu.Unlock()
+		log.Printf("audio player not found: %s", name)
+		return
+	}
+	am.paused[name] = true
+	am.mu.Unlock()
+	player.Pause()
+}
+
+func (am *AudioManager) ResumeMusic(name string) {
+	if am.noSound {
+		return
+	}
+	am.mu.Lock()
+	player, ok := am.audioPlayers[name]
+	if !ok {
+		am.mu.Unlock()
+		log.Printf("audio player not found: %s", name)
+		return
+	}
+	delete(am.paused, name)
+	vol := am.volume
+	am.mu.Unlock()
+	player.SetVolume(vol)
+	player.Play()
+}
+
+// PauseCurrentMusic pauses the currently playing music track.
+func (am *AudioManager) PauseCurrentMusic() {
+	am.mu.Lock()
+	track := am.currentTrack
+	am.mu.Unlock()
+	if track == "" {
+		return
+	}
+	am.PauseMusic(track)
+}
+
+// ResumeCurrentMusic resumes the currently paused music track.
+func (am *AudioManager) ResumeCurrentMusic() {
+	am.mu.Lock()
+	track := am.currentTrack
+	am.mu.Unlock()
+	if track == "" {
+		return
+	}
+	am.ResumeMusic(track)
+}
+
+// FadeOutCurrentTrack fades out the currently playing music track.
+func (am *AudioManager) FadeOutCurrentTrack(duration time.Duration) {
+	am.mu.Lock()
+	track := am.currentTrack
+	am.mu.Unlock()
+	if track == "" {
+		return
+	}
+	am.FadeOut(track, duration)
+}
+
+// FadeIn ramps the volume of the named track from its current level up to the
+// master volume. If the player is paused (e.g. after a FadeOut), it is
+// unpaused from volume 0 and ramped up. When the fade completes, the loop
+// goroutine is restarted if the current track was originally looping.
+func (am *AudioManager) FadeIn(name string, duration time.Duration) {
+	if am.noSound {
+		return
+	}
+	am.mu.Lock()
+	player, ok := am.audioPlayers[name]
+	if !ok {
+		am.mu.Unlock()
+		log.Printf("audio player not found: %s", name)
 		return
 	}
 
@@ -166,107 +391,94 @@ func (am *AudioManager) PlayMusic(name string, loop bool) {
 		delete(am.fadeCancel, "_all")
 	}
 
-	player, ok := am.audioPlayers[name]
-	if !ok {
-		log.Printf("audio player not found: %s", name)
-		return
-	}
-
-	delete(am.paused, name)
 	am.currentTrack = name
-
-	player.SetVolume(am.volume)
-	player.Rewind()
-	player.Play()
-
-	if loop {
-		go func() {
-			for {
-				for player.IsPlaying() {
-					time.Sleep(100 * time.Millisecond)
-					if _, exists := am.fadeCancel[name]; exists {
-						return
-					}
-					if _, exists := am.fadeCancel["_all"]; exists {
-						return
-					}
-				}
-				if am.paused[name] {
-					for am.paused[name] {
-						time.Sleep(100 * time.Millisecond)
-						if _, exists := am.fadeCancel[name]; exists {
-							delete(am.paused, name)
-							return
-						}
-					}
-					player.Play()
-					continue
-				}
-				player.Rewind()
-				player.Play()
-			}
-		}()
-	}
-}
-
-func (am *AudioManager) PauseMusic(name string) {
-	player, ok := am.audioPlayers[name]
-	if !ok {
-		log.Printf("audio player not found: %s", name)
-		return
-	}
-	am.paused[name] = true
-	player.Pause()
-}
-
-func (am *AudioManager) ResumeMusic(name string) {
-	if am.noSound {
-		return
-	}
-	player, ok := am.audioPlayers[name]
-	if !ok {
-		log.Printf("audio player not found: %s", name)
-		return
-	}
 	delete(am.paused, name)
-	player.SetVolume(am.volume)
-	player.Play()
-}
+	targetVolume := am.volume
+	am.mu.Unlock()
 
-// PauseCurrentMusic pauses the currently playing music track.
-func (am *AudioManager) PauseCurrentMusic() {
-	if am.currentTrack == "" {
+	initialVolume := player.Volume()
+
+	if !player.IsPlaying() {
+		initialVolume = 0
+		player.SetVolume(0)
+		player.Play()
+	}
+
+	if initialVolume >= targetVolume || duration <= 0 {
+		player.SetVolume(targetVolume)
+		am.mu.Lock()
+		restart := am.currentLoop && name == am.currentTrack
+		am.mu.Unlock()
+		if restart {
+			am.startLoopGoroutine(name)
+		}
 		return
 	}
-	am.PauseMusic(am.currentTrack)
+
+	ctx, cancel := context.WithCancel(context.Background())
+	am.mu.Lock()
+	am.fadeCancel[name] = cancel
+	am.mu.Unlock()
+
+	go func() {
+		ticker := time.NewTicker(100 * time.Millisecond)
+		defer ticker.Stop()
+
+		startTime := time.Now()
+
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-ticker.C:
+				elapsed := time.Since(startTime)
+				if elapsed >= duration {
+					player.SetVolume(targetVolume)
+					am.mu.Lock()
+					delete(am.fadeCancel, name)
+					restart := am.currentLoop && name == am.currentTrack
+					am.mu.Unlock()
+					if restart {
+						am.startLoopGoroutine(name)
+					}
+					return
+				}
+
+				progress := float64(elapsed) / float64(duration)
+				newVolume := initialVolume + (targetVolume-initialVolume)*progress
+				if newVolume > targetVolume {
+					newVolume = targetVolume
+				}
+				player.SetVolume(newVolume)
+			}
+		}
+	}()
 }
 
-// ResumeCurrentMusic resumes the currently paused music track.
-func (am *AudioManager) ResumeCurrentMusic() {
-	if am.currentTrack == "" {
+// FadeInCurrentTrack fades in the currently playing music track.
+func (am *AudioManager) FadeInCurrentTrack(duration time.Duration) {
+	am.mu.Lock()
+	track := am.currentTrack
+	am.mu.Unlock()
+	if track == "" {
 		return
 	}
-	am.ResumeMusic(am.currentTrack)
-}
-
-// FadeOutCurrentTrack fades out the currently playing music track.
-func (am *AudioManager) FadeOutCurrentTrack(duration time.Duration) {
-	if am.currentTrack == "" {
-		return
-	}
-	am.FadeOut(am.currentTrack, duration)
+	am.FadeIn(track, duration)
 }
 
 func (am *AudioManager) PlaySound(name string) {
 	if am.noSound {
 		return
 	}
+	am.mu.Lock()
 	player, ok := am.audioPlayers[name]
+	vol := am.volume
+	am.mu.Unlock()
 	if !ok {
 		log.Printf("audio player not found: %s", name)
 		return
 	}
-	player.SetVolume(am.volume)
+	player.SetVolume(vol)
 	// Always rewind to ensure sound can replay from the beginning
 	player.Rewind()
 	player.Play()
@@ -277,7 +489,9 @@ func (am *AudioManager) PlaySoundAtVolume(name string, volume float64) {
 	if am.noSound {
 		return
 	}
+	am.mu.Lock()
 	player, ok := am.audioPlayers[name]
+	am.mu.Unlock()
 	if !ok {
 		log.Printf("audio player not found: %s", name)
 		return
@@ -292,18 +506,32 @@ func (am *AudioManager) SetVolume(volume float64) {
 	if am.noSound {
 		return
 	}
+	am.mu.Lock()
 	am.volume = volume
+	players := make([]*audio.Player, 0, len(am.audioPlayers))
 	for _, player := range am.audioPlayers {
-		player.SetVolume(am.volume)
+		players = append(players, player)
+	}
+	am.mu.Unlock()
+	for _, player := range players {
+		player.SetVolume(volume)
 	}
 }
 
 func (am *AudioManager) Volume() float64 {
+	am.mu.Lock()
+	defer am.mu.Unlock()
 	return am.volume
 }
 
 func (am *AudioManager) PauseAll() {
+	am.mu.Lock()
+	players := make([]*audio.Player, 0, len(am.audioPlayers))
 	for _, p := range am.audioPlayers {
+		players = append(players, p)
+	}
+	am.mu.Unlock()
+	for _, p := range players {
 		p.Pause()
 	}
 }
@@ -312,8 +540,10 @@ func (am *AudioManager) FadeOutAll(duration time.Duration) {
 	if am.noSound {
 		return
 	}
+	am.mu.Lock()
 	currentVolume := am.volume
 	if currentVolume == 0 {
+		am.mu.Unlock()
 		return
 	}
 
@@ -323,6 +553,11 @@ func (am *AudioManager) FadeOutAll(duration time.Duration) {
 
 	ctx, cancel := context.WithCancel(context.Background())
 	am.fadeCancel["_all"] = cancel
+	players := make([]*audio.Player, 0, len(am.audioPlayers))
+	for _, p := range am.audioPlayers {
+		players = append(players, p)
+	}
+	am.mu.Unlock()
 
 	go func() {
 		ticker := time.NewTicker(100 * time.Millisecond)
@@ -337,12 +572,14 @@ func (am *AudioManager) FadeOutAll(duration time.Duration) {
 			case <-ticker.C:
 				elapsed := time.Since(startTime)
 				if elapsed >= duration {
-					for _, p := range am.audioPlayers {
+					for _, p := range players {
 						p.SetVolume(currentVolume)
 						p.Rewind()
 						p.Pause()
 					}
+					am.mu.Lock()
 					delete(am.fadeCancel, "_all")
+					am.mu.Unlock()
 					return
 				}
 
@@ -351,7 +588,7 @@ func (am *AudioManager) FadeOutAll(duration time.Duration) {
 				if newVolume < 0 {
 					newVolume = 0
 				}
-				for _, p := range am.audioPlayers {
+				for _, p := range players {
 					p.SetVolume(newVolume)
 				}
 			}
@@ -363,14 +600,17 @@ func (am *AudioManager) FadeOut(name string, duration time.Duration) {
 	if am.noSound {
 		return
 	}
+	am.mu.Lock()
 	player, ok := am.audioPlayers[name]
 	if !ok {
+		am.mu.Unlock()
 		log.Printf("audio player not found: %s", name)
 		return
 	}
 
 	initialVolume := player.Volume()
 	if initialVolume == 0 {
+		am.mu.Unlock()
 		return
 	}
 
@@ -385,6 +625,8 @@ func (am *AudioManager) FadeOut(name string, duration time.Duration) {
 
 	ctx, cancel := context.WithCancel(context.Background())
 	am.fadeCancel[name] = cancel
+	masterVolume := am.volume
+	am.mu.Unlock()
 
 	go func() {
 		ticker := time.NewTicker(100 * time.Millisecond)
@@ -399,10 +641,12 @@ func (am *AudioManager) FadeOut(name string, duration time.Duration) {
 			case <-ticker.C:
 				elapsed := time.Since(startTime)
 				if elapsed >= duration {
-					player.SetVolume(am.volume)
+					player.SetVolume(masterVolume)
 					player.Rewind()
 					player.Pause()
+					am.mu.Lock()
 					delete(am.fadeCancel, name)
+					am.mu.Unlock()
 					return
 				}
 
@@ -418,7 +662,9 @@ func (am *AudioManager) FadeOut(name string, duration time.Duration) {
 }
 
 func (am *AudioManager) Stop(name string) {
+	am.mu.Lock()
 	player, ok := am.audioPlayers[name]
+	am.mu.Unlock()
 	if !ok {
 		return
 	}
@@ -427,14 +673,75 @@ func (am *AudioManager) Stop(name string) {
 }
 
 func (am *AudioManager) StopAll() {
+	am.mu.Lock()
+	players := make([]*audio.Player, 0, len(am.audioPlayers))
 	for _, p := range am.audioPlayers {
+		players = append(players, p)
+	}
+	am.mu.Unlock()
+	for _, p := range players {
+		p.Pause()
+		p.Rewind()
+	}
+}
+
+// StopAllMusic stops every track and clears all resume state so no source can
+// revive a stopped track until it is explicitly played again.
+//
+// It cancels every active fade goroutine, pauses + rewinds all players, drops
+// per-track paused flags, and clears the current track. A sentinel cancel is
+// planted under the shared "_all" key so any live loop goroutine exits instead
+// of rewinding + replaying its watched track; PlayMusic / PlayMusicFade /
+// FadeIn delete that sentinel before (re)starting, so an explicit play still
+// works after a stop.
+func (am *AudioManager) StopAllMusic() {
+	am.mu.Lock()
+	// Cancel every active fade goroutine so it stops touching players.
+	for key, cancel := range am.fadeCancel {
+		cancel()
+		delete(am.fadeCancel, key)
+	}
+
+	// Sentinel marker: a no-op cancel keeps the "_all" entry present so live
+	// loop goroutines see it and exit instead of reviving their track. The
+	// play paths delete this entry before (re)starting, so an explicit play
+	// still works after a stop.
+	if am.fadeCancel == nil {
+		am.fadeCancel = make(map[string]context.CancelFunc)
+	}
+	am.fadeCancel["_all"] = func() {}
+
+	players := make([]*audio.Player, 0, len(am.audioPlayers))
+	for _, p := range am.audioPlayers {
+		players = append(players, p)
+	}
+
+	// Drop paused flags so ResumeMusic's branch and the loop goroutine's
+	// paused-wait branch both treat every track as not-paused.
+	for k := range am.paused {
+		delete(am.paused, k)
+	}
+
+	// Clear the current track so ResumeCurrentMusic / FadeInCurrentTrack become
+	// no-ops until a new track is explicitly started.
+	am.currentTrack = ""
+	am.currentLoop = false
+	am.mu.Unlock()
+
+	for _, p := range players {
 		p.Pause()
 		p.Rewind()
 	}
 }
 
 func (am *AudioManager) IsPlayingSomething() bool {
+	am.mu.Lock()
+	players := make([]*audio.Player, 0, len(am.audioPlayers))
 	for _, player := range am.audioPlayers {
+		players = append(players, player)
+	}
+	am.mu.Unlock()
+	for _, player := range players {
 		if player.IsPlaying() {
 			return true
 		}
@@ -443,7 +750,9 @@ func (am *AudioManager) IsPlayingSomething() bool {
 }
 
 func (am *AudioManager) IsPlaying(name string) bool {
+	am.mu.Lock()
 	audio, ok := am.audioPlayers[name]
+	am.mu.Unlock()
 	if !ok {
 		return false
 	}
@@ -451,5 +760,7 @@ func (am *AudioManager) IsPlaying(name string) bool {
 }
 
 func (am *AudioManager) IsPaused(name string) bool {
+	am.mu.Lock()
+	defer am.mu.Unlock()
 	return am.paused[name]
 }

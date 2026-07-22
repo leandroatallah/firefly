@@ -95,12 +95,12 @@ func (p *PlatformerCharacter) AddSkill(s skill.Skill) {
 	p.Character.AddSkill(s)
 }
 
-func NewPlatformerCharacter(fsys fs.FS, stateMap map[string]animation.SpriteState, spriteData schemas.SpriteData, bodyRect *bodyphysics.Rect) (*PlatformerCharacter, error) {
+func NewPlatformerCharacter(ctx *app.AppContext, fsys fs.FS, stateMap map[string]animation.SpriteState, spriteData schemas.SpriteData, bodyRect *bodyphysics.Rect) (*PlatformerCharacter, error) {
 	s, err := sprites.GetSpritesFromAssets(fsys, spriteData.Assets, stateMap)
 	if err != nil {
 		return nil, err
 	}
-	c := actors.NewCharacter(s, bodyRect)
+	c := actors.NewCharacter(ctx, s, bodyRect)
 	builder.ApplyRenderOffsets(c, spriteData, stateMap)
 	pf := &PlatformerCharacter{
 		Character: c,
@@ -110,8 +110,8 @@ func NewPlatformerCharacter(fsys fs.FS, stateMap map[string]animation.SpriteStat
 	// to ensure it fires for all jump types including coyote jumps
 	// Land event is still handled here via state machine
 	pf.SetOnLand(func(pos image.Point) {
-		if pf.AppContext() != nil {
-			pf.AppContext().EventManager.Publish(&events.ActorLandedEvent{
+		if pf.TypedAppContext() != nil {
+			pf.TypedAppContext().EventManager.Publish(&events.ActorLandedEvent{
 				X: float64(pos.X),
 				Y: float64(pos.Y),
 			})

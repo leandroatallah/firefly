@@ -45,7 +45,7 @@ func TestApplyRenderOffsets_FacingAware(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			actor := newMockActorWithCollision()
-			character := actors.NewCharacter(sprites.SpriteMap{}, bodyphysics.NewRect(0, 0, 16, 16))
+			character := actors.NewCharacter(nil, sprites.SpriteMap{}, bodyphysics.NewRect(0, 0, 16, 16))
 			actor.SetCharacter(character)
 
 			offset := tt.assetOffset

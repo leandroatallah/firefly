@@ -69,22 +69,30 @@ func (t *Tilemap) CreateCollisionBodies(space body.BodiesSpace, endpointTriggerF
 				for _, obj := range layer.Objects {
 					obstacle := t.NewObstacleRect(obj, "Endpoint", false)
 
-					// Get event type (e.g., "SPIKE", "CUTSCENE") and event_id
+					// Get event type (e.g., "SPIKE", "CUTSCENE"), event_id and cutscene_id
 					var eventType string
 					var eventID string
+					var cutsceneID string
 					for _, p := range obj.Properties {
 						switch p.Name {
 						case "event_type":
 							eventType = p.Value
 						case "event_id":
 							eventID = p.Value
+						case "cutscene_id":
+							cutsceneID = p.Value
 						}
 					}
 
-					// Use event_type if available, otherwise use event_id
+					// Use event_type if available, otherwise use event_id.
+					// If this endpoint is a cutscene trigger, surface the cutscene id
+					// so the scene can map it to a sequence file.
 					triggerID := eventType
 					if triggerID == "" {
 						triggerID = eventID
+					}
+					if triggerID == "CUTSCENE" && cutsceneID != "" {
+						triggerID = cutsceneID
 					}
 					if triggerID == "" {
 						triggerID = fmt.Sprintf("EVENT_%d", eventCount)

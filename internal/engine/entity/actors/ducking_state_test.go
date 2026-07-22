@@ -18,7 +18,7 @@ func newDuckingTestCharacter(_, _ int) *actors.Character {
 		actors.Ducking: &sprites.Sprite{Image: img},
 	}
 	rect := bodyphysics.NewRect(0, 0, 16, 32)
-	return actors.NewCharacter(sMap, rect)
+	return actors.NewCharacter(nil, sMap, rect)
 }
 
 func TestDuckingState_OnStart_ZerosHorizontalVelocity(t *testing.T) {

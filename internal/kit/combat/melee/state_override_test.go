@@ -91,7 +91,7 @@ func TestState_OnStart_InstallsOverrideFromAssetData(t *testing.T) {
 			owner.SetPosition16(100, 200)
 			space := &mockSpace{}
 
-			st := melee.NewState(owner, space, rec, nil, meleeAttackEnum, actors.Idle, actors.Falling)
+			st := melee.NewState(owner, space, rec, nil, meleeAttackEnum, actors.Idle, actors.Falling, nil)
 			st.SetAnimationFrames(10)
 
 			assets := map[string]schemas.AssetData{
@@ -136,7 +136,7 @@ func TestState_OnStart_ClearsOverrideWhenResolverMissing(t *testing.T) {
 	owner.SetPosition16(100, 200)
 	space := &mockSpace{}
 
-	st := melee.NewState(owner, space, rec, nil, meleeAttackEnum, actors.Idle, actors.Falling)
+	st := melee.NewState(owner, space, rec, nil, meleeAttackEnum, actors.Idle, actors.Falling, nil)
 	st.SetAnimationFrames(10)
 	// NOTE: SetHitboxFrameResolver is intentionally NOT called.
 
@@ -160,7 +160,7 @@ func TestState_OnStart_PerStepIndependentOverride(t *testing.T) {
 	owner.SetPosition16(100, 200)
 	space := &mockSpace{}
 
-	st := melee.NewState(owner, space, rec, nil, meleeAttackEnum, actors.Idle, actors.Falling)
+	st := melee.NewState(owner, space, rec, nil, meleeAttackEnum, actors.Idle, actors.Falling, nil)
 	st.SetAnimationFrames(10)
 
 	assets := map[string]schemas.AssetData{
@@ -204,11 +204,14 @@ func TestState_OnStart_PerStepIndependentOverride(t *testing.T) {
 
 func TestState_OnStart_Ducking_DoesNotTouchOverride(t *testing.T) {
 	rec := &recordingWeapon{stepIndex: 0}
-	owner := &mockOwner{faceDir: animation.FaceDirectionRight, ducking: true}
+	owner := &mockOwner{faceDir: animation.FaceDirectionRight}
 	owner.SetPosition16(100, 200)
 	space := &mockSpace{}
 
-	st := melee.NewState(owner, space, rec, nil, meleeAttackEnum, actors.Idle, actors.Falling)
+	policy := newStubPolicy()
+	policy.abortSwing = true
+
+	st := melee.NewState(owner, space, rec, nil, meleeAttackEnum, actors.Idle, actors.Falling, policy)
 	st.SetAnimationFrames(10)
 
 	assets := map[string]schemas.AssetData{
@@ -220,9 +223,9 @@ func TestState_OnStart_Ducking_DoesNotTouchOverride(t *testing.T) {
 	st.OnStart(0)
 
 	if rec.overrideCallCount != 0 {
-		t.Errorf("ducking: overrideCallCount = %d, want 0 (early-return path must not touch override)", rec.overrideCallCount)
+		t.Errorf("abort: overrideCallCount = %d, want 0 (abort path must not touch override)", rec.overrideCallCount)
 	}
 	if rec.fireCalled {
-		t.Errorf("ducking: fireCalled = true, want false (early-return path must not Fire)")
+		t.Errorf("abort: fireCalled = true, want false (abort path must not Fire)")
 	}
 }

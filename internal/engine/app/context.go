@@ -45,6 +45,9 @@ type AppContext struct {
 
 	// Global frame counter
 	FrameCount uint64
+
+	IsEnginePaused      bool
+	EnginePausedAdvance int8
 }
 
 // AppContextHolder is a reusable component for embedding app context
@@ -56,7 +59,11 @@ func (c *AppContextHolder) SetAppContext(appContext any) {
 	c.appContext = appContext.(*AppContext)
 }
 
-func (c *AppContextHolder) AppContext() *AppContext {
+func (c *AppContextHolder) AppContext() any {
+	return c.appContext
+}
+
+func (c *AppContextHolder) TypedAppContext() *AppContext {
 	return c.appContext
 }
 

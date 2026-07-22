@@ -231,3 +231,29 @@ func (c *RemoveActorCommand) Init(appContext any) {
 }
 
 func (c *RemoveActorCommand) Update() bool { return true }
+
+type SetPlayerStateCommand struct {
+	State string
+}
+
+func (c *SetPlayerStateCommand) Init(appContext any) {
+	ctx := appContext.(*app.AppContext)
+	player, ok := ctx.ActorManager.GetPlayer()
+	if !ok {
+		return
+	}
+	name := strings.ToLower(strings.TrimSpace(c.State))
+	enum, ok := actors.GetStateEnum(name)
+	if !ok {
+		fmt.Printf("SetPlayerStateCommand: unknown state '%s'\n", c.State)
+		return
+	}
+	state, err := player.NewState(enum)
+	if err != nil {
+		fmt.Printf("SetPlayerStateCommand: failed to create state '%s': %v\n", c.State, err)
+		return
+	}
+	player.SetState(state)
+}
+
+func (c *SetPlayerStateCommand) Update() bool { return true }

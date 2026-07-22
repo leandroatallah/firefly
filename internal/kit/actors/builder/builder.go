@@ -45,7 +45,7 @@ func BuildPlayer[T actors.ActorEntity](p T, deps PlayerDeps) (T, error) {
 		pw.SetMelee(deps.MeleeWeapon, deps.VFXManager)
 	}
 	if deps.SpriteData != nil {
-		skills := kitskills.FromConfig(deps.SpriteData.Skills, deps.SkillDeps)
+		skills := kitskills.FromConfig(pw.GetCharacter(), deps.SpriteData.Skills, deps.SkillDeps)
 		if err := enginebuilder.ApplySkills(p, skills); err != nil {
 			return p, err
 		}

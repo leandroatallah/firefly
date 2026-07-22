@@ -23,7 +23,7 @@ func TestBeatEmUpCharacter_ImplementsDepthLaneBody(t *testing.T) {
 func TestBeatEmUpCharacter_GroundY_AltitudeIndependent(t *testing.T) {
 	fsys, stateMap, spriteData, bodyRect := newTestFixtures()
 
-	c, err := beatemup.NewBeatEmUpCharacter(fsys, stateMap, spriteData, bodyRect, nil)
+	c, err := beatemup.NewBeatEmUpCharacter(nil, fsys, stateMap, spriteData, bodyRect, nil)
 	if err != nil {
 		t.Fatalf("NewBeatEmUpCharacter returned error: %v", err)
 	}
@@ -48,7 +48,7 @@ func TestBeatEmUpCharacter_GroundY_AltitudeIndependent(t *testing.T) {
 func TestBeatEmUpCharacter_LaneHalfWidth_UsesDefault(t *testing.T) {
 	fsys, stateMap, spriteData, bodyRect := newTestFixtures()
 
-	c, err := beatemup.NewBeatEmUpCharacter(fsys, stateMap, spriteData, bodyRect, nil)
+	c, err := beatemup.NewBeatEmUpCharacter(nil, fsys, stateMap, spriteData, bodyRect, nil)
 	if err != nil {
 		t.Fatalf("NewBeatEmUpCharacter returned error: %v", err)
 	}

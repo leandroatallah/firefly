@@ -7,9 +7,14 @@ import (
 )
 
 func createMinimalWAV() []byte {
-	buf := make([]byte, 44+2)
+	// 0.5 seconds of mono 16-bit silence at 44100 Hz. The sample must be long
+	// enough that a looped player is still playing during the 50–250 ms
+	// assertions in the loop tests; a 1-sample clip finishes near-instantly and
+	// makes those checks non-deterministic.
+	const dataSize = 44100 // 22050 mono 16-bit samples (0.5 s) × 2 bytes
+	buf := make([]byte, 44+dataSize)
 	copy(buf[0:4], "RIFF")
-	binary.LittleEndian.PutUint32(buf[4:8], 36+2)
+	binary.LittleEndian.PutUint32(buf[4:8], 36+dataSize)
 	copy(buf[8:12], "WAVE")
 	copy(buf[12:16], "fmt ")
 	binary.LittleEndian.PutUint32(buf[16:20], 16)
@@ -20,7 +25,7 @@ func createMinimalWAV() []byte {
 	binary.LittleEndian.PutUint16(buf[32:34], 2)
 	binary.LittleEndian.PutUint16(buf[34:36], 16)
 	copy(buf[36:40], "data")
-	binary.LittleEndian.PutUint32(buf[40:44], 2)
+	binary.LittleEndian.PutUint32(buf[40:44], dataSize)
 	return buf
 }
 
@@ -239,5 +244,106 @@ func TestAudioManagerCurrentTrack(t *testing.T) {
 	am.ResumeCurrentMusic()
 	if am.IsPaused("test_track.wav") {
 		t.Error("expected test_track.wav to not be paused after ResumeCurrentMusic")
+	}
+}
+
+func TestAudioManagerFadeIn_AfterFadeOut(t *testing.T) {
+	am := getTestAudioManager()
+	am.SetVolume(1.0)
+	wavData := createMinimalWAV()
+	am.Add("test_fadein.wav", wavData)
+
+	am.PlayMusic("test_fadein.wav", true)
+	am.FadeOut("test_fadein.wav", 50*time.Millisecond)
+
+	// Wait for fade-out to complete (player paused + rewound).
+	time.Sleep(200 * time.Millisecond)
+	if am.IsPlaying("test_fadein.wav") {
+		t.Fatal("expected track paused after fade out")
+	}
+
+	am.FadeIn("test_fadein.wav", 50*time.Millisecond)
+
+	// FadeIn should immediately start playing.
+	if !am.IsPlaying("test_fadein.wav") {
+		t.Error("expected track playing after FadeIn start")
+	}
+
+	// Wait for fade-in to complete; volume should reach master volume.
+	time.Sleep(200 * time.Millisecond)
+	if am.audioPlayers["test_fadein.wav"].Volume() != am.Volume() {
+		t.Errorf("expected volume %f after fade-in; got %f", am.Volume(), am.audioPlayers["test_fadein.wav"].Volume())
+	}
+}
+
+func TestAudioManagerFadeInCurrentTrack_NoTrack(t *testing.T) {
+	am := getTestAudioManager()
+	am.currentTrack = ""
+	am.FadeInCurrentTrack(50 * time.Millisecond) // must not panic
+}
+
+func TestStopAllMusic_StopsAndClearsResumeState(t *testing.T) {
+	am := getTestAudioManager()
+	am.SetVolume(1.0)
+	wavData := createMinimalWAV()
+	am.Add("test_stopall.wav", wavData)
+
+	am.PlayMusic("test_stopall.wav", true)
+	if !am.IsPlaying("test_stopall.wav") {
+		t.Fatal("expected track playing before stop")
+	}
+
+	am.StopAllMusic()
+
+	if am.IsPlaying("test_stopall.wav") {
+		t.Error("expected track to be stopped after StopAllMusic")
+	}
+	am.mu.Lock()
+	track := am.currentTrack
+	loop := am.currentLoop
+	pausedCount := len(am.paused)
+	am.mu.Unlock()
+	if track != "" {
+		t.Errorf("expected currentTrack cleared, got %q", track)
+	}
+	if loop {
+		t.Error("expected currentLoop cleared")
+	}
+	if pausedCount != 0 {
+		t.Errorf("expected paused map cleared, got %d entries", pausedCount)
+	}
+}
+
+func TestStopAllMusic_PreventsLoopResume(t *testing.T) {
+	am := getTestAudioManager()
+	am.SetVolume(1.0)
+	wavData := createMinimalWAV()
+	am.Add("test_stop_loop.wav", wavData)
+
+	am.PlayMusic("test_stop_loop.wav", true)
+	am.StopAllMusic()
+
+	// The loop goroutine must exit rather than rewind + replay the track.
+	// Give it ample time to misbehave; it must stay stopped.
+	time.Sleep(250 * time.Millisecond)
+	if am.IsPlaying("test_stop_loop.wav") {
+		t.Error("expected looping track to remain stopped; loop goroutine revived it")
+	}
+}
+
+func TestStopAllMusic_ResumeCurrentMusicIsNoop(t *testing.T) {
+	am := getTestAudioManager()
+	am.SetVolume(1.0)
+	wavData := createMinimalWAV()
+	am.Add("test_stop_resume.wav", wavData)
+
+	am.PlayMusic("test_stop_resume.wav", false)
+	am.StopAllMusic()
+
+	am.ResumeCurrentMusic() // must not revive the stopped track
+	am.FadeInCurrentTrack(50 * time.Millisecond)
+	time.Sleep(100 * time.Millisecond)
+	if am.IsPlaying("test_stop_resume.wav") {
+		t.Error("expected stopped track to stay stopped after Resume/FadeIn current-track calls")
 	}
 }

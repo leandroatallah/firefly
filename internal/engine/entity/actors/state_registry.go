@@ -1,6 +1,8 @@
 package actors
 
-import "fmt"
+import (
+	"fmt"
+)
 
 // StateConstructor is a factory function that builds an ActorState from a BaseState.
 type StateConstructor func(base BaseState) ActorState
@@ -31,12 +33,12 @@ func RegisterState(name string, constructor StateConstructor) ActorStateEnum {
 }
 
 // NewState constructs an ActorState for the given actor and state enum using the registered constructor.
-func NewState(actor ActorEntity, state ActorStateEnum) (ActorState, error) {
+func NewState(ctx any, actor ActorEntity, state ActorStateEnum) (ActorState, error) {
 	constructor, ok := stateConstructors[state]
 	if !ok {
 		return nil, fmt.Errorf("unregistered state: %d", state)
 	}
-	base := NewBaseState(actor, state)
+	base := NewBaseState(ctx, actor, state)
 	return constructor(base), nil
 }
 

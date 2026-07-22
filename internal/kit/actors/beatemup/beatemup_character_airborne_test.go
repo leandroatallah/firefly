@@ -42,7 +42,7 @@ func (f *fakeAirborneState) IsAnimationFinished() bool    { return f.finished }
 func newAirborneCharacter(t *testing.T, seed actors.ActorStateEnum, landingFinished bool) *beatemup.BeatEmUpCharacter {
 	t.Helper()
 	fsys, stateMap, spriteData, bodyRect := newTestFixtures()
-	c, err := beatemup.NewBeatEmUpCharacter(fsys, stateMap, spriteData, bodyRect, nil)
+	c, err := beatemup.NewBeatEmUpCharacter(nil, fsys, stateMap, spriteData, bodyRect, nil)
 	if err != nil {
 		t.Fatalf("NewBeatEmUpCharacter: %v", err)
 	}

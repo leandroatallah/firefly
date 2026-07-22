@@ -56,3 +56,78 @@ func TestCreateCollisionBodiesWithTwoEndpointLayers(t *testing.T) {
 		t.Errorf("expected object endpoint ID OBJ_ENDPOINT, got %v", capturedIDs)
 	}
 }
+
+func TestCreateCollisionBodiesUsesCutsceneID(t *testing.T) {
+	tm := &Tilemap{
+		Width:      4,
+		Height:     4,
+		Tilewidth:  8,
+		Tileheight: 8,
+		Layers: []*Layer{
+			{
+				Name:    "Endpoint",
+				Type:    "objectgroup",
+				Visible: true,
+				Objects: []*Obstacle{
+					{
+						Id: 1, X: 16, Y: 16, Width: 8, Height: 8,
+						Properties: []Property{
+							{Name: "event_id", Value: "CUTSCENE"},
+							{Name: "cutscene_id", Value: "MOVEMENT_COMPLETE"},
+						},
+					},
+				},
+			},
+		},
+		Tilesets: []*Tileset{{Firstgid: 1, Columns: 1, Tilewidth: 8, Tileheight: 8}},
+	}
+
+	sp := space.NewSpace()
+	var gotID string
+	tm.CreateCollisionBodies(sp, func(id string) body.Touchable {
+		gotID = id
+		return nil
+	})
+
+	if gotID != "MOVEMENT_COMPLETE" {
+		t.Errorf("expected cutscene id MOVEMENT_COMPLETE, got %q", gotID)
+	}
+}
+
+func TestCreateCollisionBodiesEventTypePrecedenceOverCutsceneID(t *testing.T) {
+	tm := &Tilemap{
+		Width:      4,
+		Height:     4,
+		Tilewidth:  8,
+		Tileheight: 8,
+		Layers: []*Layer{
+			{
+				Name:    "Endpoint",
+				Type:    "objectgroup",
+				Visible: true,
+				Objects: []*Obstacle{
+					{
+						Id: 2, X: 16, Y: 16, Width: 8, Height: 8,
+						Properties: []Property{
+							{Name: "event_type", Value: "CUSTOM"},
+							{Name: "event_id", Value: "CUTSCENE"},
+							{Name: "cutscene_id", Value: "MOVEMENT_COMPLETE"},
+						},
+					},
+				},
+			},
+		},
+		Tilesets: []*Tileset{{Firstgid: 1, Columns: 1, Tilewidth: 8, Tileheight: 8}},
+	}
+
+	sp := space.NewSpace()
+	var gotID string
+	tm.CreateCollisionBodies(sp, func(id string) body.Touchable {
+		gotID = id
+		return nil
+	})
+
+	if gotID != "CUSTOM" {
+		t.Errorf("expected event_type CUSTOM to win, got %q", gotID)
+	}
+}

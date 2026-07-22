@@ -24,13 +24,15 @@ func (t *Tilemap) ParseToImage(screen *ebiten.Image) (*ebiten.Image, error) {
 	result := ebiten.NewImage(mapWidth, mapHeight)
 
 	for _, layer := range t.Layers {
-		if !layer.Visible {
+		if !layer.Visible && layer.Type != "tilelayer" {
 			continue
 		}
 
-		if layer.Type == "tilelayer" {
-			t.ParseBase(layer, result)
+		if t.LayerFilter != nil && !t.LayerFilter(layer.Name) {
+			continue
 		}
+
+		t.ParseBase(layer, result)
 	}
 
 	// Reset to sync camera

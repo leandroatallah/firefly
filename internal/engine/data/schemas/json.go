@@ -74,6 +74,8 @@ type ShootingConfig struct {
 }
 
 // SkillsConfig defines all skill configurations for an entity.
+// Game-specific skills (e.g. disconnect) are parsed by the game layer
+// directly from the asset file; engine schemas stay agnostic of them.
 type SkillsConfig struct {
 	Movement *MovementConfig `json:"movement,omitempty"`
 	Jump     *JumpConfig     `json:"jump,omitempty"`

@@ -22,11 +22,13 @@ import (
 // --- mock player satisfying platformer.PlatformerActorEntity ---------------
 
 type mockPlatformerPlayer struct {
-	x16, y16, w, h        int
-	state                 actors.ActorStateEnum
-	character             *actors.Character
-	setImmobileTrueCalls  int
-	setImmobileFalseCalls int
+	x16, y16, w, h          int
+	state                   actors.ActorStateEnum
+	character               *actors.Character
+	setNewStateFatalCalls   int
+	lastSetNewStateFatalArg actors.ActorStateEnum
+	setImmobileTrueCalls    int
+	setImmobileFalseCalls   int
 }
 
 func newMockPlatformerPlayer(x16, y16 int) *mockPlatformerPlayer {
@@ -140,6 +142,11 @@ func (m *mockPlatformerPlayer) SetAppContext(any)           {}
 //
 // The Red-Phase test asserts on these counters via the helper accessors below.
 
+func (m *mockPlatformerPlayer) recordSetNewStateFatal(s actors.ActorStateEnum) {
+	m.setNewStateFatalCalls++
+	m.lastSetNewStateFatalArg = s
+}
+
 // --- tests -----------------------------------------------------------------
 
 func TestPlatformerPhaseScene_ScreenFlipperCallbacksToggleImmobility(t *testing.T) {
@@ -218,5 +225,72 @@ func TestPlatformerPhaseScene_DebugDrawHookInvoked(t *testing.T) {
 
 	if count != 1 {
 		t.Fatalf("expected DebugDrawHook to be invoked once during Draw, got %d", count)
+	}
+}
+
+func TestPlatformerPhaseScene_StartDeathSequence_CallsOnDeathStarted(t *testing.T) {
+	scene := platformerphasescene.NewForTest(platformerphasescene.TestOptions{
+		CameraCenterX: 100,
+		CameraCenterY: 100,
+		ScreenWidth:   320,
+		ScreenHeight:  200,
+		DyingState:    actors.Dying,
+		DeadState:     actors.Dead,
+	})
+
+	player := newMockPlatformerPlayer(0, 0)
+	scene.SetPlayerForTest(player)
+
+	called := false
+	scene.OnDeathStarted = func() { called = true }
+	scene.StartDeathSequence()
+
+	if !called {
+		t.Fatal("expected OnDeathStarted to be called")
+	}
+	if !scene.DeathActiveForTest() {
+		t.Fatal("expected death sequence to be active")
+	}
+}
+
+func TestPlatformerPhaseScene_EnableDeathTrigger_EnablesTrigger(t *testing.T) {
+	scene := platformerphasescene.NewForTest(platformerphasescene.TestOptions{
+		CameraCenterX: 100,
+		CameraCenterY: 100,
+		ScreenWidth:   320,
+		ScreenHeight:  200,
+		DyingState:    actors.Dying,
+		DeadState:     actors.Dead,
+	})
+
+	if scene.DeathTriggerEnabledForTest() {
+		t.Fatal("expected death trigger to be disabled initially")
+	}
+
+	scene.EnableDeathTrigger(2)
+
+	if !scene.DeathTriggerEnabledForTest() {
+		t.Fatal("expected death trigger to be enabled after EnableDeathTrigger")
+	}
+}
+
+func TestPlatformerPhaseScene_TriggerScreenFlash_SetsFlashCounter(t *testing.T) {
+	scene := platformerphasescene.NewForTest(platformerphasescene.TestOptions{
+		CameraCenterX: 100,
+		CameraCenterY: 100,
+		ScreenWidth:   320,
+		ScreenHeight:  200,
+		DyingState:    actors.Dying,
+		DeadState:     actors.Dead,
+	})
+
+	if scene.FlashCountForTest() != 0 {
+		t.Fatalf("expected flash counter to start at 0, got %d", scene.FlashCountForTest())
+	}
+
+	scene.TriggerScreenFlash()
+
+	if scene.FlashCountForTest() != 2 {
+		t.Fatalf("expected flash counter to be 2 after TriggerScreenFlash, got %d", scene.FlashCountForTest())
 	}
 }

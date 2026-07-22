@@ -49,6 +49,12 @@ type AppConfig struct {
 	Fullscreen    bool
 	Language      string
 
+	// DisableDebugHotkeys turns off all F-key debug handlers in the engine
+	// Update loop (F1 debug overlay, F2 phase overlay, F3 slow-mo, F4
+	// fast-forward, F5 actor inspector, F6 pause). Useful for release builds
+	// or capture/streaming where the keys must reach the game.
+	DisableDebugHotkeys bool
+
 	SlowMo       bool    // when true, lower effective TPS by SlowMoFactor
 	SlowMoFactor float64 // multiplier on ebiten.DefaultTPS, valid range (0,1]; clamped at apply time
 

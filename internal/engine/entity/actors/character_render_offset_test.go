@@ -20,7 +20,7 @@ func newRenderOffsetCharacter() *actors.Character {
 		actors.Walking: &sprites.Sprite{Image: img},
 	}
 	rect := bodyphysics.NewRect(100, 200, 16, 24)
-	c := actors.NewCharacter(sMap, rect)
+	c := actors.NewCharacter(nil, sMap, rect)
 	c.SetMaxHealth(100)
 	c.SetHealth(100)
 	return c

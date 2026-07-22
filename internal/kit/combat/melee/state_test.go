@@ -47,7 +47,7 @@ func TestState_GetAnimationCount_ProgressesWithTime(t *testing.T) {
 	space := &mockSpace{}
 
 	// Create state
-	st := melee.NewState(owner, space, w, nil, meleeAttackEnum, actors.Idle, actors.Falling)
+	st := melee.NewState(owner, space, w, nil, meleeAttackEnum, actors.Idle, actors.Falling, nil)
 	st.SetAnimationFrames(10)
 
 	// Start state at count 100
@@ -79,7 +79,7 @@ func TestState_AnimationFinished(t *testing.T) {
 	w := threeStepWeapon()
 	owner := &mockOwner{}
 	space := &mockSpace{}
-	st := melee.NewState(owner, space, w, nil, meleeAttackEnum, actors.Idle, actors.Falling)
+	st := melee.NewState(owner, space, w, nil, meleeAttackEnum, actors.Idle, actors.Falling, nil)
 	st.SetAnimationFrames(3)
 	st.OnStart(100)
 

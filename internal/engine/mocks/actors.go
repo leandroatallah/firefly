@@ -11,6 +11,17 @@ import (
 	"github.com/hajimehoshi/ebiten/v2"
 )
 
+// mockActorState is a minimal actors.ActorState stub for testing state transitions.
+type mockActorState struct {
+	stateEnum actors.ActorStateEnum
+}
+
+func (m *mockActorState) State() actors.ActorStateEnum { return m.stateEnum }
+func (m *mockActorState) OnStart(_ int)                {}
+func (m *mockActorState) OnFinish()                    {}
+func (m *mockActorState) GetAnimationCount(_ int) int  { return 0 }
+func (m *mockActorState) IsAnimationFinished() bool    { return false }
+
 // MockActor implements actors.ActorEntity for testing
 type MockActor struct {
 	Id             string
@@ -24,6 +35,8 @@ type MockActor struct {
 	IsScripted     bool
 	MoveLeftForce  int
 	MoveRightForce int
+	StateEnum      actors.ActorStateEnum
+	LastSetState   actors.ActorState
 }
 
 func (m *MockActor) ID() string                { return m.Id }
@@ -64,18 +77,24 @@ func (m *MockActor) Altitude16() int         { return 0 }
 func (m *MockActor) SetAltitude16(alt16 int) {}
 
 // Other interface methods (stubs)
-func (m *MockActor) Image() *ebiten.Image                                 { return nil }
-func (m *MockActor) ImageOptions() *ebiten.DrawImageOptions               { return nil }
-func (m *MockActor) UpdateImageOptions()                                  {}
-func (m *MockActor) BlockMovement()                                       {}
-func (m *MockActor) UnblockMovement()                                     {}
-func (m *MockActor) IsMovementBlocked() bool                              { return false }
-func (m *MockActor) State() actors.ActorStateEnum                         { return 0 }
-func (m *MockActor) SetState(state actors.ActorState)                     {}
+func (m *MockActor) Image() *ebiten.Image                   { return nil }
+func (m *MockActor) ImageOptions() *ebiten.DrawImageOptions { return nil }
+func (m *MockActor) UpdateImageOptions()                    {}
+func (m *MockActor) BlockMovement()                         {}
+func (m *MockActor) UnblockMovement()                       {}
+func (m *MockActor) IsMovementBlocked() bool                { return false }
+func (m *MockActor) State() actors.ActorStateEnum           { return m.StateEnum }
+func (m *MockActor) SetState(state actors.ActorState) {
+	if state == nil {
+		return
+	}
+	m.LastSetState = state
+	m.StateEnum = state.State()
+}
 func (m *MockActor) SwitchMovementState(state movement.MovementStateEnum) {}
 func (m *MockActor) MovementState() movement.MovementState                { return nil }
 func (m *MockActor) NewState(state actors.ActorStateEnum) (actors.ActorState, error) {
-	return nil, nil
+	return &mockActorState{stateEnum: state}, nil
 }
 func (m *MockActor) Hurt(damage int)                                     {}
 func (m *MockActor) OnDie()                                              {}

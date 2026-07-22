@@ -7,11 +7,18 @@ import (
 	"github.com/boilerplate/ebiten-template/internal/engine/contracts/body"
 	"github.com/boilerplate/ebiten-template/internal/engine/contracts/combat"
 	"github.com/boilerplate/ebiten-template/internal/engine/data/schemas"
+	"github.com/boilerplate/ebiten-template/internal/engine/entity/actors"
 	"github.com/boilerplate/ebiten-template/internal/engine/event"
 	"github.com/boilerplate/ebiten-template/internal/engine/skill"
 	"github.com/boilerplate/ebiten-template/internal/engine/utils/fp16"
 	"github.com/boilerplate/ebiten-template/internal/engine/utils/timing"
 )
+
+// SkillHook lets the game layer append game-specific skills after the kit
+// factory builds the generic ones. The hook receives the character being wired
+// and returns additional skills (nil/empty slice is a no-op). Kit stays
+// agnostic of game skill types; the game owns disconnect/reconnect wiring.
+type SkillHook = func(char *actors.Character) []skill.Skill
 
 // SkillDeps contains all dependencies required to instantiate skills from config.
 type SkillDeps struct {
@@ -19,13 +26,15 @@ type SkillDeps struct {
 	ProjectileManager combat.ProjectileManager
 	OnJump            func(interface{})
 	EventManager      interface{ Publish(event.Event) }
+	GameSkills        SkillHook
 }
 
 // FromConfig instantiates skills from a SkillsConfig.
 // Returns an empty slice if cfg is nil.
 // Skips skills with nil sub-config or Enabled == false.
 // Skips shooting skill if Inventory is nil.
-func FromConfig(cfg *schemas.SkillsConfig, deps SkillDeps) []skill.Skill {
+// Game-specific skills are appended via deps.GameSkills when non-nil.
+func FromConfig(char *actors.Character, cfg *schemas.SkillsConfig, deps SkillDeps) []skill.Skill {
 	if cfg == nil {
 		return []skill.Skill{}
 	}
@@ -93,6 +102,12 @@ func FromConfig(cfg *schemas.SkillsConfig, deps SkillDeps) []skill.Skill {
 	if cfg.Shooting != nil && isEnabled(cfg.Shooting.Enabled) && deps.Inventory != nil {
 		shootingSkill := NewShootingSkill(deps.Inventory)
 		skills = append(skills, shootingSkill)
+	}
+
+	// Game-specific skills (e.g. disconnect/reconnect) are wired by the game
+	// layer via the GameSkills hook. Kit stays agnostic of game skill types.
+	if deps.GameSkills != nil {
+		skills = append(skills, deps.GameSkills(char)...)
 	}
 
 	return skills

@@ -331,3 +331,19 @@ func TestHasCollisionDepthLane(t *testing.T) {
 		})
 	}
 }
+
+func TestSpaceResolveCollisions_RemovedBodyDoesNotPanic(t *testing.T) {
+	sp := NewSpace()
+
+	a := newTestCollidable("a", image.Rect(0, 0, 10, 10), false)
+	b := newTestCollidable("b", image.Rect(5, 5, 15, 15), true)
+
+	sp.AddBody(a)
+	sp.AddBody(b)
+	sp.RemoveBody(a)
+
+	touching, blocking := sp.ResolveCollisions(a)
+	if touching || blocking {
+		t.Errorf("expected no collisions for removed body, got touching=%v blocking=%v", touching, blocking)
+	}
+}

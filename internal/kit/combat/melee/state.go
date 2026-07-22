@@ -32,9 +32,6 @@ type vfxSpawner interface {
 type ownerIface interface {
 	contractsbody.Collidable
 	FaceDirection() animation.FacingDirectionEnum
-	IsFalling() bool
-	IsGoingUp() bool
-	IsDucking() bool
 }
 
 // State is the actor state active during a melee swing.
@@ -52,6 +49,7 @@ type State struct {
 	frame               int
 	startCount          int
 	stepUsed            int
+	policy              MeleePolicy
 
 	assets        map[string]schemas.AssetData
 	stepStateName func(stepIdx int) string
@@ -86,13 +84,14 @@ func (s *State) activeStepEnum() actors.ActorStateEnum {
 // meleeAttackEnum is the state this node represents (game-registered).
 // groundedReturnState / fallingReturnState are the states to transition to when the
 // swing finishes, chosen dynamically from the owner's airborne status at OnStart time.
-// vfx may be nil.
+// vfx may be nil. policy may be nil (no genre mechanics: no abort, grounded return).
 func NewState(
 	owner ownerIface,
 	space contractsbody.BodiesSpace,
 	w weaponIface,
 	vfx vfxSpawner,
 	meleeAttackEnum, groundedReturnState, fallingReturnState actors.ActorStateEnum,
+	policy MeleePolicy,
 ) *State {
 	return &State{
 		owner:               owner,
@@ -102,6 +101,7 @@ func NewState(
 		meleeAttackEnum:     meleeAttackEnum,
 		groundedReturnState: groundedReturnState,
 		fallingReturnState:  fallingReturnState,
+		policy:              policy,
 	}
 }
 
@@ -116,19 +116,19 @@ func (s *State) SetSpace(sp contractsbody.BodiesSpace) { s.space = sp }
 func (s *State) StepUsed() int { return s.stepUsed }
 
 // OnStart fires the weapon, spawns VFX, and resets the frame counter.
-// If the owner is ducking the swing is aborted: no Fire, no VFX, frame is set
-// to animFrames so the very next Update resolves to the return state immediately.
+// If the installed MeleePolicy reports AbortSwing(), the swing is aborted:
+// no Fire, no VFX, frame is set to animFrames so the very next Update resolves
+// to the return state immediately.
 func (s *State) OnStart(currentCount int) {
 	s.startCount = currentCount
 	s.frame = 0
 
-	if !s.owner.IsFalling() && !s.owner.IsGoingUp() {
-		s.returnTo = s.groundedReturnState
-	} else {
-		s.returnTo = s.fallingReturnState
+	s.returnTo = s.groundedReturnState
+	if s.policy != nil {
+		s.returnTo = s.policy.ReturnState(s.groundedReturnState, s.fallingReturnState)
 	}
 
-	if s.owner.IsDucking() {
+	if s.policy != nil && s.policy.AbortSwing() {
 		s.frame = s.animFrames
 		return
 	}
@@ -194,6 +194,7 @@ func (s *State) IsAnimationFinished() bool { return s.frame >= s.animFrames }
 // Registering for each step state ensures Character.NewState returns the same
 // State instance whichever per-step enum is requested, so Update() advances a
 // single shared frame counter across the swing.
+// policy may be nil (no genre mechanics: no abort, grounded return).
 func InstallState(
 	char *actors.Character,
 	owner ownerIface,
@@ -201,8 +202,9 @@ func InstallState(
 	vfx vfxSpawner,
 	meleeAttackEnum, groundedReturnState, fallingReturnState actors.ActorStateEnum,
 	stepStates []actors.ActorStateEnum,
+	policy MeleePolicy,
 ) *State {
-	st := NewState(owner, nil, w, vfx, meleeAttackEnum, groundedReturnState, fallingReturnState)
+	st := NewState(owner, nil, w, vfx, meleeAttackEnum, groundedReturnState, fallingReturnState, policy)
 	st.SetStepStates(stepStates)
 	char.SetStateInstance(meleeAttackEnum, st)
 	for _, s := range stepStates {

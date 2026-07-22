@@ -61,16 +61,45 @@ func (e *meleeEnemy) ApplyValidPosition(int, bool, body.BodiesSpace) (int, int, 
 	return e.pos.Min.X, e.pos.Min.Y, false
 }
 
-// owningMockBody wraps mockBody and adds Faction() + IsDucking() so it
-// satisfies the meleeOwnerIface used by MeleeAttackState (after US-042).
+// owningMockBody wraps mockBody and adds Faction() so it
+// satisfies the meleeOwnerIface used by MeleeAttackState.
 type owningMockBody struct {
 	*mockBody
 	faction combat.Faction
-	ducking bool
 }
 
 func (o *owningMockBody) Faction() combat.Faction { return o.faction }
-func (o *owningMockBody) IsDucking() bool         { return o.ducking }
+
+// stubMeleePolicy is a controllable melee.MeleePolicy for tests.
+type stubMeleePolicy struct {
+	allowBuffer       bool
+	allowFire         bool
+	allowBufferReplay bool
+	advanceCombo      bool
+	abortSwing        bool
+	returnState       actors.ActorStateEnum
+}
+
+func newStubMeleePolicy() *stubMeleePolicy {
+	return &stubMeleePolicy{
+		allowBuffer:       true,
+		allowFire:         true,
+		allowBufferReplay: true,
+		advanceCombo:      true,
+	}
+}
+
+func (s *stubMeleePolicy) AllowBuffer() bool       { return s.allowBuffer }
+func (s *stubMeleePolicy) AllowFire() bool         { return s.allowFire }
+func (s *stubMeleePolicy) AllowBufferReplay() bool { return s.allowBufferReplay }
+func (s *stubMeleePolicy) AdvanceCombo() bool      { return s.advanceCombo }
+func (s *stubMeleePolicy) AbortSwing() bool        { return s.abortSwing }
+func (s *stubMeleePolicy) ReturnState(g, _ actors.ActorStateEnum) actors.ActorStateEnum {
+	if s.returnState != 0 {
+		return s.returnState
+	}
+	return g
+}
 
 func newPlayerOwner(xPx, yPx int, face animation.FacingDirectionEnum) *owningMockBody { //nolint:unparam
 	b := &mockBody{
@@ -143,7 +172,7 @@ func TestMeleeAttackState_OnStart_FiresWeapon(t *testing.T) {
 		t.Fatalf("precondition: weapon must not be swinging before OnStart")
 	}
 
-	st := kitstates.NewMeleeAttackState(owner, sp, w, nil /*vfx*/)
+	st := kitstates.NewMeleeAttackState(owner, sp, w, nil /*vfx*/, nil)
 	st.SetAnimationFrames(8)
 	st.OnStart(0)
 
@@ -176,7 +205,7 @@ func TestMeleeAttackState_OnStart_SpawnsVFX(t *testing.T) {
 			w := newTestMeleeWeaponForState(owner)
 			spy := &vfxSpy{}
 
-			st := kitstates.NewMeleeAttackState(owner, sp, w, spy)
+			st := kitstates.NewMeleeAttackState(owner, sp, w, spy, nil)
 			st.SetAnimationFrames(8)
 			st.OnStart(0)
 
@@ -211,7 +240,7 @@ func TestMeleeAttackState_OnStart_NilVFX_NoPanic(t *testing.T) {
 	sp := &mockSpace{}
 	w := newTestMeleeWeaponForState(owner)
 
-	st := kitstates.NewMeleeAttackState(owner, sp, w, nil)
+	st := kitstates.NewMeleeAttackState(owner, sp, w, nil, nil)
 	st.SetAnimationFrames(8)
 
 	defer func() {
@@ -223,31 +252,33 @@ func TestMeleeAttackState_OnStart_NilVFX_NoPanic(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// US-042 RED-3: OnStart aborts when owner is ducking.
+// US-042 RED-3: OnStart aborts when policy reports AbortSwing.
 // ---------------------------------------------------------------------------
 
-func TestMeleeAttackState_OnStart_DuckingAborts(t *testing.T) {
+func TestMeleeAttackState_OnStart_AbortSwingAborts(t *testing.T) {
 	owner := newPlayerOwner(100, 100, animation.FaceDirectionRight)
-	owner.ducking = true
 	sp := &mockSpace{}
 	w := newTestMeleeWeaponForState(owner)
 	spy := &vfxSpy{}
 
-	st := kitstates.NewMeleeAttackState(owner, sp, w, spy)
+	policy := newStubMeleePolicy()
+	policy.abortSwing = true
+
+	st := kitstates.NewMeleeAttackState(owner, sp, w, spy, policy)
 	st.SetAnimationFrames(8)
 	st.OnStart(0)
 
 	if w.IsSwinging() {
-		t.Errorf("ducking abort: weapon.IsSwinging() = true, want false (Fire must not be called)")
+		t.Errorf("abort: weapon.IsSwinging() = true, want false (Fire must not be called)")
 	}
 	if len(spy.calls) != 0 {
-		t.Errorf("ducking abort: VFX spawn calls = %d, want 0", len(spy.calls))
+		t.Errorf("abort: VFX spawn calls = %d, want 0", len(spy.calls))
 	}
 
 	// Next Update must resolve immediately to returnTo (StateGrounded for grounded owner).
 	got := st.Update()
 	if got != kitstates.StateGrounded {
-		t.Errorf("ducking abort: next Update() = %v, want StateGrounded (immediate resolve)", got)
+		t.Errorf("abort: next Update() = %v, want StateGrounded (immediate resolve)", got)
 	}
 }
 
@@ -273,7 +304,7 @@ func TestMeleeAttackState_DynamicReturnTo(t *testing.T) {
 			w := newTestMeleeWeaponForState(owner)
 
 			const animFrames = 6
-			st := kitstates.NewMeleeAttackState(owner, sp, w, nil /*vfx*/)
+			st := kitstates.NewMeleeAttackState(owner, sp, w, nil /*vfx*/, nil)
 			st.SetAnimationFrames(animFrames)
 			st.OnStart(0)
 
@@ -300,7 +331,7 @@ func TestMeleeAttackState_Update_AppliesHitboxDuringActiveWindow(t *testing.T) {
 	w := newTestMeleeWeaponForState(owner)
 
 	const animFrames = 10
-	st := kitstates.NewMeleeAttackState(owner, sp, w, nil /*vfx*/)
+	st := kitstates.NewMeleeAttackState(owner, sp, w, nil /*vfx*/, nil)
 	st.SetAnimationFrames(animFrames)
 	st.OnStart(0) // OnStart now owns Fire — no caller-side w.Fire.
 
@@ -323,7 +354,7 @@ func TestMeleeAttackState_UsesCurrentComboStep(t *testing.T) {
 	w := newThreeStepStateMeleeWeapon(owner)
 
 	// Step 0 — state OnStart fires.
-	st0 := kitstates.NewMeleeAttackState(owner, sp, w, nil)
+	st0 := kitstates.NewMeleeAttackState(owner, sp, w, nil, nil)
 	st0.SetAnimationFrames(8)
 	st0.OnStart(0)
 	if got := st0.StepUsed(); got != 0 {
@@ -343,7 +374,7 @@ func TestMeleeAttackState_UsesCurrentComboStep(t *testing.T) {
 		t.Fatalf("AdvanceCombo step 0→1 returned false; window must be open")
 	}
 
-	st1 := kitstates.NewMeleeAttackState(owner, sp, w, nil)
+	st1 := kitstates.NewMeleeAttackState(owner, sp, w, nil, nil)
 	st1.SetAnimationFrames(8)
 	st1.OnStart(0)
 	if got := st1.StepUsed(); got != 1 {
@@ -360,7 +391,7 @@ func TestMeleeAttackState_UsesCurrentComboStep(t *testing.T) {
 		t.Fatalf("AdvanceCombo step 1→2 returned false; window must be open")
 	}
 
-	st2 := kitstates.NewMeleeAttackState(owner, sp, w, nil)
+	st2 := kitstates.NewMeleeAttackState(owner, sp, w, nil, nil)
 	st2.SetAnimationFrames(8)
 	st2.OnStart(0)
 	if got := st2.StepUsed(); got != 2 {
@@ -378,7 +409,7 @@ func TestMeleeAttackState_ReturnsToGrounded_WhenAnimationFinishes(t *testing.T) 
 	w := newTestMeleeWeaponForState(owner)
 
 	const animFrames = 8
-	st := kitstates.NewMeleeAttackState(owner, sp, w, nil)
+	st := kitstates.NewMeleeAttackState(owner, sp, w, nil, nil)
 	st.SetAnimationFrames(animFrames)
 	st.OnStart(0)
 
@@ -399,7 +430,7 @@ func TestMeleeAttackState_AirMelee_ReturnsToFalling(t *testing.T) {
 	w := newTestMeleeWeaponForState(owner)
 
 	const animFrames = 6
-	st := kitstates.NewMeleeAttackState(owner, sp, w, nil)
+	st := kitstates.NewMeleeAttackState(owner, sp, w, nil, nil)
 	st.SetAnimationFrames(animFrames)
 	st.OnStart(0)
 

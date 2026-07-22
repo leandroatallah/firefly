@@ -27,18 +27,44 @@ The system is built around three core concepts defined in `internal/engine/contr
 
 ## Melee Combat
 
-The `melee/` subpackage provides two types:
+The `melee/` subpackage provides two types and two genre-extension hooks:
 
 - **`melee.Controller`** — per-actor struct that owns the weapon, attack state, and input bookkeeping.
   - Install via `Controller.Install(char)`: registers itself as both a `StateContributor` (returns the per-step combo enum while swinging) and the `StateTransitionHandler` (drives `State.Update` and exits to the return state when the animation finishes).
   - Call `Controller.Tick(char)` each frame to drain cooldown/combo-window frames when the actor is not in a melee state.
-  - Call `Controller.HandleInput(...)` to process melee button state; returns `true` if an attack was entered.
+  - Call `Controller.HandleInput(meleeHeld bool)` to process the melee button; returns `true` if an attack was entered. Genre-specific decisions (interrupt, buffer/fire/combo gating) are delegated to the `ComboInterrupter` and `MeleePolicy` installed at construction.
   - Call `Controller.EnterAttackState(char)` immediately after `HandleInput` returns `true`.
 
 - **`melee.State`** — the `actors.ActorState` node active during a swing.
-  - `OnStart`: fires the weapon, spawns slash VFX, sets `returnTo` dynamically (grounded vs. falling). If the owner is ducking, aborts with no fire/VFX.
+  - `OnStart`: fires the weapon, spawns slash VFX, sets `returnTo` via the installed `MeleePolicy` (or defaults to grounded). If the policy reports `AbortSwing()`, aborts with no fire/VFX.
   - `Update`: advances the weapon, applies the hitbox when active, increments the frame counter, returns the active step enum or the return state when animation finishes.
-  - Construct via `InstallState(char, ...)` which registers the same `State` instance for both `meleeAttackEnum` and each step-state enum on the character (see [ADR-009](../../../docs/adr/ADR-009-per-actor-state-instance-override.md)).
+  - Construct via `InstallState(char, ..., policy)` which registers the same `State` instance for both `meleeAttackEnum` and each step-state enum on the character (see [ADR-009](../../../docs/adr/ADR-009-per-actor-state-instance-override.md)).
+
+### Genre Mechanics
+
+The kit layer is genre-agnostic. Each game actor supplies only the behavior relevant to its genre via optional handlers:
+
+- **`ComboInterrupter`** — `func() bool`. Polls whether the combo should be reset this frame (e.g. platformer dash/jump pressed during combo window). `nil` = no interrupt mechanic.
+- **`MeleePolicy`** — interface with 6 methods covering HandleInput gating (`AllowBuffer`, `AllowFire`, `AllowBufferReplay`, `AdvanceCombo`) and State.OnStart decisions (`AbortSwing`, `ReturnState`). `nil` = no genre mechanics (all-allow default, grounded return).
+
+**Beat-em-up (Cody)**: passes `nil` for both — no dash/jump/duck/airborne mechanics.
+```go
+meleeengine.New(w, st, enum, steps, animDur, nil, nil)
+meleeengine.InstallState(char, p, w, nil, enum, grounded, falling, steps, nil)
+// HandleInput(cmds.Melee) — one bool, no dead params
+```
+
+**Platformer (Climber)**: registers both.
+```go
+policy := climberMeleePolicy{p: p}  // implements all 6 MeleePolicy methods
+interrupter := meleeengine.ComboInterrupter(func() bool {
+    c := input.CommandsReader()
+    return c.Dash || c.Jump
+})
+meleeengine.New(w, st, enum, steps, animDur, interrupter, policy)
+meleeengine.InstallState(char, p, w, vfxMgr, enum, grounded, falling, steps, policy)
+// HandleInput(cmds.Melee) — genre decisions live in the policy, not the kit
+```
 
 ## Core Interfaces
 

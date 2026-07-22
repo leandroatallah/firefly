@@ -1,6 +1,7 @@
 package scene
 
 import (
+	"image"
 	"log"
 
 	"github.com/boilerplate/ebiten-template/internal/engine/app"
@@ -8,6 +9,7 @@ import (
 	"github.com/boilerplate/ebiten-template/internal/engine/contracts/navigation"
 	"github.com/boilerplate/ebiten-template/internal/engine/debug"
 	"github.com/hajimehoshi/ebiten/v2"
+	"github.com/hajimehoshi/ebiten/v2/inpututil"
 )
 
 type SceneManager struct {
@@ -26,6 +28,16 @@ func NewSceneManager() *SceneManager {
 }
 
 func (m *SceneManager) Update() error {
+	// INFO: WIP
+	if false && inpututil.IsMouseButtonJustPressed(ebiten.MouseButton0) {
+		x, y := ebiten.CursorPosition()
+		log.Println("Clicked on          ", x, y)
+		query := m.TypedAppContext().Space.Query(image.Rect(x, y, x+1, y+1))
+		for _, b := range query {
+			log.Println(b.ID())
+		}
+	}
+
 	if m.transitioner != nil {
 		m.transitioner.Update()
 	}
@@ -78,8 +90,8 @@ func (m *SceneManager) NavigateTo(
 	}
 
 	// Reset transient state including fades on scene change
-	if m.AppContext() != nil {
-		ctx := m.AppContext()
+	if m.TypedAppContext() != nil {
+		ctx := m.TypedAppContext()
 		if ctx.FadeOverlay != nil {
 			ctx.FadeOverlay.Reset()
 		}
@@ -115,8 +127,8 @@ func (m *SceneManager) NavigateBack(sceneTransition navigation.Transition) {
 	m.previousScene = nil // Clear previous scene after navigating back
 
 	// Reset transient state including fades on scene change
-	if m.AppContext() != nil {
-		ctx := m.AppContext()
+	if m.TypedAppContext() != nil {
+		ctx := m.TypedAppContext()
 		if ctx.FadeOverlay != nil {
 			ctx.FadeOverlay.Reset()
 		}
@@ -138,10 +150,10 @@ func (m *SceneManager) NavigateBack(sceneTransition navigation.Transition) {
 }
 
 func (m *SceneManager) AudioManager() audio.Manager {
-	if m.AppContext() == nil {
+	if m.TypedAppContext() == nil {
 		return nil
 	}
-	return m.AppContext().AudioManager
+	return m.TypedAppContext().AudioManager
 }
 
 // CurrentScene returns the currently active scene.
@@ -152,4 +164,8 @@ func (m *SceneManager) CurrentScene() navigation.Scene {
 // IsTransitioning returns true if a scene transition is currently in progress.
 func (m *SceneManager) IsTransitioning() bool {
 	return m.transitioner != nil && m.transitioner.IsRunning()
+}
+
+func (m *SceneManager) ResetTilemapImage() {
+	m.CurrentScene().ResetTilemapImage()
 }

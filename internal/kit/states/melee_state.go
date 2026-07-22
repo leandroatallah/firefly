@@ -46,9 +46,6 @@ type meleeVFXSpawner interface {
 type meleeOwnerIface interface {
 	contractsbody.Collidable
 	FaceDirection() animation.FacingDirectionEnum
-	IsFalling() bool
-	IsGoingUp() bool
-	IsDucking() bool
 }
 
 // MeleeAttackState is a type alias for the engine-side melee State so that
@@ -56,17 +53,19 @@ type meleeOwnerIface interface {
 type MeleeAttackState = meleeengine.State
 
 // NewMeleeAttackState constructs a MeleeAttackState. vfx may be nil.
-// returnTo is computed dynamically from the owner's grounded state at OnStart time.
-func NewMeleeAttackState(owner meleeOwnerIface, space contractsbody.BodiesSpace, w meleeWeaponIface, vfx meleeVFXSpawner) *MeleeAttackState {
-	return meleeengine.NewState(owner, space, w, vfx, StateMeleeAttack, StateGrounded, actors.Falling)
+// returnTo is computed dynamically from the policy at OnStart time.
+// policy may be nil (no genre mechanics: no abort, grounded return).
+func NewMeleeAttackState(owner meleeOwnerIface, space contractsbody.BodiesSpace, w meleeWeaponIface, vfx meleeVFXSpawner, policy meleeengine.MeleePolicy) *MeleeAttackState {
+	return meleeengine.NewState(owner, space, w, vfx, StateMeleeAttack, StateGrounded, actors.Falling, policy)
 }
 
 // InstallMeleeAttackState constructs a MeleeAttackState, registers it as the
 // per-actor instance for StateMeleeAttack and every step state on the given
 // character, and returns the instance so the caller can store it for
 // Update-time space injection.
-func InstallMeleeAttackState(char *actors.Character, owner meleeOwnerIface, w meleeWeaponIface, vfx meleeVFXSpawner, stepStates []actors.ActorStateEnum) *MeleeAttackState {
-	return meleeengine.InstallState(char, owner, w, vfx, StateMeleeAttack, StateGrounded, actors.Falling, stepStates)
+// policy may be nil (no genre mechanics: no abort, grounded return).
+func InstallMeleeAttackState(char *actors.Character, owner meleeOwnerIface, w meleeWeaponIface, vfx meleeVFXSpawner, stepStates []actors.ActorStateEnum, policy meleeengine.MeleePolicy) *MeleeAttackState {
+	return meleeengine.InstallState(char, owner, w, vfx, StateMeleeAttack, StateGrounded, actors.Falling, stepStates, policy)
 }
 
 // TryMeleeFromFalling is a helper for wiring melee triggers from the Falling

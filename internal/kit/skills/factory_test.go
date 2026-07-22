@@ -5,6 +5,8 @@ import (
 
 	"github.com/boilerplate/ebiten-template/internal/engine/contracts/combat"
 	"github.com/boilerplate/ebiten-template/internal/engine/data/schemas"
+	"github.com/boilerplate/ebiten-template/internal/engine/entity/actors"
+	"github.com/boilerplate/ebiten-template/internal/engine/skill"
 )
 
 func ptrBool(b bool) *bool {
@@ -39,7 +41,7 @@ func TestFromConfig_AllSkillsEnabled(t *testing.T) {
 
 	deps := SkillDeps{Inventory: mockInv}
 
-	skills := FromConfig(cfg, deps)
+	skills := FromConfig(nil, cfg, deps)
 
 	if len(skills) != 4 {
 		t.Errorf("expected 4 skills, got %d", len(skills))
@@ -75,7 +77,7 @@ func TestFromConfig_AllSkillsEnabled(t *testing.T) {
 
 func TestFromConfig_NilConfig(t *testing.T) {
 	deps := SkillDeps{}
-	skills := FromConfig(nil, deps)
+	skills := FromConfig(nil, nil, deps)
 
 	if len(skills) != 0 {
 		t.Errorf("expected empty slice for nil config, got %d skills", len(skills))
@@ -96,7 +98,7 @@ func TestFromConfig_DisabledSkills(t *testing.T) {
 
 	deps := SkillDeps{Inventory: mockInv}
 
-	skills := FromConfig(cfg, deps)
+	skills := FromConfig(nil, cfg, deps)
 
 	if len(skills) != 0 {
 		t.Errorf("expected 0 skills when all disabled, got %d", len(skills))
@@ -112,7 +114,7 @@ func TestFromConfig_MissingInventory(t *testing.T) {
 	}
 	deps := SkillDeps{Inventory: nil}
 
-	skills := FromConfig(cfg, deps)
+	skills := FromConfig(nil, cfg, deps)
 
 	if len(skills) != 3 {
 		t.Errorf("expected 3 skills (shooting skipped), got %d", len(skills))
@@ -133,7 +135,7 @@ func TestFromConfig_PartialConfig(t *testing.T) {
 	}
 	deps := SkillDeps{}
 
-	skills := FromConfig(cfg, deps)
+	skills := FromConfig(nil, cfg, deps)
 
 	if len(skills) != 2 {
 		t.Errorf("expected 2 skills, got %d", len(skills))
@@ -148,7 +150,7 @@ func TestFromConfig_JumpCallbackAttached(t *testing.T) {
 		OnJump: func(b interface{}) {},
 	}
 
-	skills := FromConfig(cfg, deps)
+	skills := FromConfig(nil, cfg, deps)
 
 	if len(skills) != 1 {
 		t.Fatalf("expected 1 skill, got %d", len(skills))
@@ -173,10 +175,81 @@ func TestFromConfig_NilSubConfigs(t *testing.T) {
 	}
 	deps := SkillDeps{}
 
-	skills := FromConfig(cfg, deps)
+	skills := FromConfig(nil, cfg, deps)
 
 	if len(skills) != 0 {
 		t.Errorf("expected 0 skills for all nil sub-configs, got %d", len(skills))
+	}
+}
+
+// --- GameSkills hook (game-layer extension point) ---
+
+type stubSkill struct{ skill.SkillBase }
+
+func TestFromConfig_GameSkillsHook_AppendsReturnedSkills(t *testing.T) {
+	cfg := &schemas.SkillsConfig{
+		Jump: &schemas.JumpConfig{Enabled: ptrBool(true)},
+	}
+	custom := &stubSkill{}
+	deps := SkillDeps{
+		GameSkills: func(_ *actors.Character) []skill.Skill {
+			return []skill.Skill{custom}
+		},
+	}
+
+	skills := FromConfig(nil, cfg, deps)
+
+	if len(skills) != 2 {
+		t.Fatalf("expected 2 skills (jump + hook), got %d", len(skills))
+	}
+	if skills[1] != custom {
+		t.Errorf("expected hook skill appended last, got %T", skills[1])
+	}
+}
+
+func TestFromConfig_GameSkillsHook_NilHookIsNoOp(t *testing.T) {
+	cfg := &schemas.SkillsConfig{
+		Jump: &schemas.JumpConfig{Enabled: ptrBool(true)},
+	}
+	deps := SkillDeps{} // GameSkills nil
+
+	skills := FromConfig(nil, cfg, deps)
+
+	if len(skills) != 1 {
+		t.Fatalf("expected 1 skill when hook nil, got %d", len(skills))
+	}
+}
+
+func TestFromConfig_GameSkillsHook_EmptyReturnIsNoOp(t *testing.T) {
+	cfg := &schemas.SkillsConfig{
+		Jump: &schemas.JumpConfig{Enabled: ptrBool(true)},
+	}
+	deps := SkillDeps{
+		GameSkills: func(_ *actors.Character) []skill.Skill { return nil },
+	}
+
+	skills := FromConfig(nil, cfg, deps)
+
+	if len(skills) != 1 {
+		t.Fatalf("expected 1 skill when hook returns nil, got %d", len(skills))
+	}
+}
+
+func TestFromConfig_GameSkillsHook_InvokedWithChar(t *testing.T) {
+	cfg := &schemas.SkillsConfig{}
+	var received *actors.Character
+	char := &actors.Character{}
+	deps := SkillDeps{
+		GameSkills: func(c *actors.Character) []skill.Skill {
+			received = c
+			return nil
+		},
+	}
+
+	FromConfig(char, cfg, deps)
+
+	if received != char {
+		t.Fatal("GameSkills hook was not invoked with the character")
 	}
 }
 
@@ -211,7 +284,7 @@ func TestFromConfig_MovementMode(t *testing.T) {
 				Movement: &schemas.MovementConfig{Enabled: ptrBool(true), Mode: tc.mode},
 			}
 
-			skills := FromConfig(cfg, SkillDeps{})
+			skills := FromConfig(nil, cfg, SkillDeps{})
 
 			if len(skills) != 1 {
 				t.Fatalf("expected exactly 1 movement skill, got %d", len(skills))

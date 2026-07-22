@@ -92,7 +92,7 @@ func TestNewState_Success(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			state, err := NewState(nil, tt.state)
+			state, err := NewState(nil, nil, tt.state)
 			if (err != nil) != tt.wantErr {
 				t.Errorf("NewState() error = %v, wantErr %v", err, tt.wantErr)
 			}
@@ -110,7 +110,7 @@ func TestNewState_Unregistered(t *testing.T) {
 	// Use an unregistered state value
 	unregisteredState := ActorStateEnum(9999)
 
-	state, err := NewState(nil, unregisteredState)
+	state, err := NewState(nil, nil, unregisteredState)
 	if err == nil {
 		t.Error("NewState() with unregistered state should return error")
 	}
