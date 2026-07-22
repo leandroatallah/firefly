@@ -40,5 +40,6 @@ Use a **three-layer architecture**:
 - Engine stays minimal and genre-agnostic.
 - Kit provides a reusable genre library without polluting engine.
 - Game layer stays thin: it wires kit components to project-specific art, levels, and rules.
+- Genre constants: kit owns generic genres (values `<100`); game owns project-specific genres (values `>=100`) in `internal/game/scenes/phases/genres.go`. New game-specific genres extend the game layer without editing kit or engine.
 - Dependency direction is strict: `game` → `kit` → `engine`. No reverse dependencies.
 - Risk: Kit may accumulate "maybe reusable" code. Apply the 80% rule strictly — if a component is only likely used in this one game, it belongs in `game`.
