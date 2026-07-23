@@ -3,6 +3,18 @@ set -euo pipefail
 
 AGENTS_DIR=".agents/skills"
 
+# Ensure target skill directory exists as a real directory, replacing any symlink.
+ensure_skill_dir() {
+  local root="$1"
+  local skill_name="$2"
+  mkdir -p "$root"
+  local target="$root/$skill_name"
+  if [[ -L "$target" ]]; then
+    rm -rf "$target"
+  fi
+  mkdir -p "$target"
+}
+
 if [[ ! -d "$AGENTS_DIR" ]]; then
   echo "Error: '$AGENTS_DIR' directory not found"
   exit 1
@@ -45,8 +57,8 @@ for skill_dir in "${skills[@]}"; do
   fi
 
   # Claude Code
+  ensure_skill_dir ".claude/skills" "$skill_name"
   dest=".claude/skills/$skill_name/SKILL.md"
-  mkdir -p "$(dirname "$dest")"
   {
     [[ -n "$frontmatter" ]] && echo "$frontmatter" && echo
     echo "$body"
@@ -54,8 +66,17 @@ for skill_dir in "${skills[@]}"; do
   echo "wrote $dest"
 
   # Qwen
+  ensure_skill_dir ".qwen/skills" "$skill_name"
   dest=".qwen/skills/$skill_name/SKILL.md"
-  mkdir -p "$(dirname "$dest")"
+  {
+    [[ -n "$frontmatter" ]] && echo "$frontmatter" && echo
+    echo "$body"
+  } >"$dest"
+  echo "wrote $dest"
+
+  # OpenCode
+  ensure_skill_dir ".opencode/skills" "$skill_name"
+  dest=".opencode/skills/$skill_name/SKILL.md"
   {
     [[ -n "$frontmatter" ]] && echo "$frontmatter" && echo
     echo "$body"
@@ -65,8 +86,8 @@ for skill_dir in "${skills[@]}"; do
   # Gemini — use .agents/skills/ directly (Gemini CLI supports it as alias)
 
   # Kiro
+  ensure_skill_dir ".kiro/skills" "$skill_name"
   dest=".kiro/skills/$skill_name/SKILL.md"
-  mkdir -p "$(dirname "$dest")"
   {
     if [[ -n "$frontmatter" ]]; then
       echo "$frontmatter"

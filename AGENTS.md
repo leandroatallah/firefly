@@ -39,7 +39,8 @@ See **[`.agents/WORKFLOW.md`](.agents/WORKFLOW.md)** for the complete Spec-Drive
 
 ## ⚠️ Precautions
 
-- **AI Agent Skills**: Skills are located in `.kiro/skills/` and synced from `.agents/skills/`. Modify source files in `.agents/skills/` and run `make sync-skills` to update.
+- **AI Agent Skills**: Skills are located in `.claude/skills/`, `.kiro/skills/`, `.qwen/skills/`, and `.opencode/skills/` and synced from `.agents/skills/`. Modify source files in `.agents/skills/` and run `make sync-skills` or `bash scripts/sync-skills.sh` to update.
+- **AI Agent Prompts**: Agent prompts are located in `.opencode/agents/` and synced from `.agents/agents/` via `bash scripts/sync-agents.sh`.
 - **Never commit changes**. Do not use `git commit` or attempt to stage/commit files. The user is responsible for all version control operations.
 - **No AI attribution trailers**. Do not add `Co-Authored-By` or similar trailers to commit messages.
 - **Do not modify production code** unless you find a bug that makes it untestable (e.g., global state that needs to be injected).

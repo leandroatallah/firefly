@@ -6,10 +6,11 @@ CLAUDE_DIR=".claude/agents"
 KIRO_DIR=".kiro/agents"
 QWEN_DIR=".qwen/agents"
 GEMINI_DIR=".gemini/agents"
+OPENCODE_DIR=".opencode/agents"
 HEADER=""
 
 # Create target directories
-mkdir -p "$CLAUDE_DIR" "$KIRO_DIR" "$QWEN_DIR" "$GEMINI_DIR"
+mkdir -p "$CLAUDE_DIR" "$KIRO_DIR" "$QWEN_DIR" "$GEMINI_DIR" "$OPENCODE_DIR"
 
 # Process each agent file
 for agent_file in "$AGENTS_DIR"/*.md; do
@@ -149,6 +150,17 @@ description: $description
 kind: local
 tools:
 $(printf "%b" "$gemini_tools" | sed '/^$/d')
+---
+
+$content
+EOF
+
+    # Map to OpenCode format
+    opencode_name=$(echo "$name" | tr '[:upper:]' '[:lower:]' | tr ' ' '-')
+    cat > "$OPENCODE_DIR/$filename" <<EOF
+---
+name: $opencode_name
+description: $description
 ---
 
 $content
