@@ -54,9 +54,10 @@ type Style struct {
 //
 // Single-threaded: no mutex.
 type Button struct {
-	Rect    image.Rectangle // hit-rect; access via Bounds()/SetBounds() — SPEC §1 names the field Bounds, but a same-name field+method is illegal in Go, so it is renamed Rect (private accessor preserved).
-	Style   Style
-	OnClick func()
+	Rect     image.Rectangle // hit-rect; access via Bounds()/SetBounds() — SPEC §1 names the field Bounds, but a same-name field+method is illegal in Go, so it is renamed Rect (private accessor preserved).
+	Style    Style
+	OnClick  func()
+	onUpdate func()
 
 	source      pointer.Source // nil → pointer.Current() at call time
 	state       State          // zero value == StateIdle
@@ -99,6 +100,18 @@ func (b *Button) Bounds() image.Rectangle { return b.Rect }
 // SetBounds updates the hit-rectangle.
 func (b *Button) SetBounds(r image.Rectangle) { b.Rect = r }
 
+// Contains reports whether (px, py) lies inside the button's hit-rectangle
+// (half-open: a point at Max.X/Max.Y is outside). Nil-safe: a nil button
+// never contains a point. Enabled state is ignored — callers decide whether
+// a disabled button still suppresses the click (e.g. click-to-move guards
+// check Enabled separately).
+func (b *Button) Contains(px, py int) bool {
+	if b == nil {
+		return false
+	}
+	return pointInRect(px, py, b.Rect)
+}
+
 // SetOnClick installs the click callback. f may be nil.
 func (b *Button) SetOnClick(f func()) { b.OnClick = f }
 
@@ -137,6 +150,10 @@ func (b *Button) Source() pointer.Source { return b.source }
 // disarmed release-inside still land in Hover (the press belonged to this
 // widget) while a press-originated-outside release-inside lands in Idle.
 func (b *Button) Update() {
+	if b.onUpdate != nil {
+		b.onUpdate()
+	}
+
 	if !b.enabled {
 		return
 	}
@@ -271,6 +288,10 @@ func (b *Button) bgForState() color.Color {
 	}
 }
 
+func (b *Button) SetOnUpdate(fn func()) {
+	b.onUpdate = fn
+}
+
 // defaultColor returns a sane non-nil fallback for a state whose Style color
 // is unset, so Draw never operates on a nil color.Color.
 func defaultColor(s State) color.Color {
@@ -292,7 +313,7 @@ func fillRect(dst *ebiten.Image, r image.Rectangle, c color.Color) {
 	if r.Empty() || c == nil {
 		return
 	}
-	vector.DrawFilledRect(
+	vector.FillRect(
 		dst,
 		float32(r.Min.X),
 		float32(r.Min.Y),

@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/boilerplate/ebiten-template/internal/engine/app"
+	"github.com/boilerplate/ebiten-template/internal/engine/assets/font"
 	"github.com/boilerplate/ebiten-template/internal/engine/contracts/body"
 	"github.com/boilerplate/ebiten-template/internal/engine/contracts/navigation"
 	sequencestypes "github.com/boilerplate/ebiten-template/internal/engine/contracts/sequences"
@@ -32,6 +33,7 @@ import (
 	"github.com/boilerplate/ebiten-template/internal/engine/utils/timing"
 	beatemupkit "github.com/boilerplate/ebiten-template/internal/kit/actors/beatemup"
 	"github.com/boilerplate/ebiten-template/internal/kit/render/shadow"
+	"github.com/boilerplate/ebiten-template/internal/kit/scenes/phases/pausemenu"
 	"github.com/hajimehoshi/ebiten/v2"
 	"github.com/hajimehoshi/ebiten/v2/vector"
 )
@@ -86,6 +88,14 @@ type BeatemupPhaseScene struct {
 	// Uses the engine-level ActorEntity so the hook is genre-agnostic.
 	OnActorDeath func(actors.ActorEntity)
 
+	// PauseMouseHandler, when non-nil, is invoked once per frame while the
+	// pause overlay is open, right after the keyboard menu update. Game
+	// layers install mouse hover/click handling for the pause menu here
+	// (the kit scene cannot import game UI, and the engine menu widget
+	// stays keyboard-only). The handler receives the pause menu and its
+	// render font. nil = keyboard-only pause menu.
+	PauseMouseHandler func(m *menu.Menu, f *font.FontText)
+
 	// Death state tracking.
 	deathActive bool
 
@@ -107,13 +117,18 @@ type BeatemupPhaseScene struct {
 	flashCount int
 
 	// Full-loop fields (nil when created via NewForTest)
-	tilemapScene      *scene.TilemapScene
-	appCtx            *app.AppContext
-	goal              phases.Goal
-	sequencePlayer    sequencestypes.Player
-	allowPause        bool
-	pauseScreen       *pause.PauseScreen
-	pauseMenu         *menu.Menu
+	tilemapScene                     *scene.TilemapScene
+	appCtx                           *app.AppContext
+	goal                             phases.Goal
+	sequencePlayer                   sequencestypes.Player
+	allowPause                       bool
+	pauseScreen                      *pause.PauseScreen
+	pauseMenu                        *menu.Menu
+	pauseContainer                   *ebiten.Image
+	pauseContainerW, pauseContainerH int
+	// pauseOpts caches the collaborators for the shared pause options so
+	// refreshPauseMenuLabels can re-render labels without rebuilding.
+	pauseOpts         pausemenu.Options
 	completionTrigger utils.DelayTrigger
 	deathTrigger      utils.DelayTrigger
 	rebootScene       navigation.SceneType
@@ -255,19 +270,10 @@ func (s *BeatemupPhaseScene) fullOnStart() {
 
 func (s *BeatemupPhaseScene) buildPauseScreen() {
 	s.pauseScreen = pause.NewPauseScreen(ebiten.KeyEnter, 250*time.Millisecond)
+	s.pauseScreen.DisableInputFor(time.Second)
 	s.pauseMenu = menu.NewMenu()
 	s.pauseMenu.SetFontSize(8)
-	s.pauseMenu.AddItem("", func() { s.pauseScreen.Toggle() })
-	s.pauseMenu.AddItem("", func() {
-		s.pauseScreen.Toggle()
-		s.freezeAllActors()
-		s.appCtx.AudioManager.PauseCurrentMusic()
-		s.appCtx.SceneManager.NavigateTo(
-			s.menuScene,
-			transition.NewFader(0, 2*time.Second),
-			true,
-		)
-	})
+	s.applyPauseOptions()
 	s.pauseMenu.SetOnNavigate(func() {
 		s.appCtx.AudioManager.PlaySound("assets/audio/Menu_Click.ogg")
 	})
@@ -296,9 +302,18 @@ func (s *BeatemupPhaseScene) buildSequencePlayer() {
 		s.sequencePlayer = sequences.NewSequencePlayer(s.appCtx)
 		s.allowPause = phase.GoalType != phases.SequenceGoalType
 		s.sequencePlayer.PlaySequence(phase.SequencePath)
+		if s.sequencePlayer != nil {
+			s.appCtx.SequenceSkipper = &app.PlayerSkipper{Player: s.sequencePlayer}
+		}
 	} else {
 		s.allowPause = true
 	}
+}
+
+// SequencePlayer exposes the scene's sequence player (nil when the phase
+// carries no sequence).
+func (s *BeatemupPhaseScene) SequencePlayer() sequencestypes.Player {
+	return s.sequencePlayer
 }
 
 func (s *BeatemupPhaseScene) initGoal() {
@@ -336,13 +351,37 @@ func (s *BeatemupPhaseScene) freezeAllActors() {
 	})
 }
 
+// refreshPauseMenuLabels re-renders the pause menu labels from the current
+// config/i18n state (e.g. after an in-pause language switch).
 func (s *BeatemupPhaseScene) refreshPauseMenuLabels() {
 	if s.pauseMenu == nil {
 		return
 	}
-	i18n := s.appCtx.I18n
-	s.pauseMenu.UpdateItemLabel(0, i18n.T("menu.start"))
-	s.pauseMenu.UpdateItemLabel(1, i18n.T("menu.exit"))
+	pausemenu.Apply(s.pauseMenu, s.pauseOpts, func() { s.pauseScreen.Toggle() })
+}
+
+// applyPauseOptions attaches the shared pause options (language, fullscreen,
+// volume, main menu) to the pause menu via the kit pausemenu helper. The
+// main-menu item freezes actors, pauses music and navigates home with the
+// standard long fade.
+func (s *BeatemupPhaseScene) applyPauseOptions() {
+	s.pauseOpts = pausemenu.Options{
+		I18n:  s.appCtx.I18n,
+		Audio: s.appCtx.AudioManager,
+		GoToMainMenu: func() {
+			s.pauseScreen.Toggle()
+			s.freezeAllActors()
+			if s.appCtx.AudioManager != nil {
+				s.appCtx.AudioManager.PauseCurrentMusic()
+			}
+			s.appCtx.SceneManager.NavigateTo(
+				s.menuScene,
+				transition.NewFader(0, 2*time.Second),
+				true,
+			)
+		},
+	}
+	pausemenu.Apply(s.pauseMenu, s.pauseOpts, func() { s.pauseScreen.Toggle() })
 }
 
 func (s *BeatemupPhaseScene) subscribeEvents() {
@@ -394,6 +433,7 @@ func (s *BeatemupPhaseScene) OnFinish() {
 	if s.appCtx == nil {
 		return
 	}
+	app.ClearSequenceSkipper(s.appCtx)
 	if s.tilemapScene != nil {
 		s.tilemapScene.OnFinish()
 	}
@@ -448,6 +488,9 @@ func (s *BeatemupPhaseScene) fullUpdate() error {
 	if s.pauseScreen != nil && s.canPause() {
 		s.pauseScreen.Update()
 		if s.pauseScreen.IsPaused() {
+			if s.PauseMouseHandler != nil {
+				s.PauseMouseHandler(s.pauseMenu, s.pauseScreen.Font())
+			}
 			return nil
 		}
 	}
@@ -676,7 +719,7 @@ func (s *BeatemupPhaseScene) drawPause(screen *ebiten.Image) {
 	for x := 0; x < cfg.ScreenWidth; x++ {
 		for y := 0; y < cfg.ScreenWidth; y++ {
 			if x%2 == 0 && y%2 == 0 {
-				vector.DrawFilledRect(screen, float32(x), float32(y), 1, 1, color.Black, false)
+				vector.FillRect(screen, float32(x), float32(y), 1, 1, color.Black, false)
 			}
 		}
 	}
@@ -684,7 +727,11 @@ func (s *BeatemupPhaseScene) drawPause(screen *ebiten.Image) {
 	initialW, initialH := cfg.ScreenWidth/4, cfg.ScreenHeight/4
 	w := max(min(initialW+s.pauseScreen.Count()*speed, cfg.ScreenWidth/2), 1)
 	h := max(min(initialH+s.pauseScreen.Count()*speed, cfg.ScreenHeight/2), 1)
-	container := ebiten.NewImage(w, h)
+	if s.pauseContainer == nil || s.pauseContainerW != w || s.pauseContainerH != h {
+		s.pauseContainer = ebiten.NewImage(w, h)
+		s.pauseContainerW, s.pauseContainerH = w, h
+	}
+	container := s.pauseContainer
 	op := &ebiten.DrawImageOptions{}
 	op.GeoM.Translate(float64(cfg.ScreenWidth)/2, float64(cfg.ScreenHeight)/2)
 	op.GeoM.Translate(-float64(w/2), -float64(h/2))

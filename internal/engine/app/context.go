@@ -18,6 +18,7 @@ import (
 	"github.com/boilerplate/ebiten-template/internal/engine/entity/actors"
 	"github.com/boilerplate/ebiten-template/internal/engine/event"
 	"github.com/boilerplate/ebiten-template/internal/engine/scene/phases"
+	"github.com/boilerplate/ebiten-template/internal/engine/ui/actionmenu"
 )
 
 // AppContext holds all major systems and services that are shared across the
@@ -29,6 +30,7 @@ type AppContext struct {
 	ImageManager      *imagemanager.ImageManager
 	DataManager       *datamanager.Manager
 	DialogueManager   dialogue.Manager
+	DialogueBackdrop  dialogue.BackdropManager
 	EventManager      *event.Manager
 	ActorManager      *actors.Manager
 	SceneManager      navigation.SceneManager
@@ -45,6 +47,13 @@ type AppContext struct {
 
 	// Global frame counter
 	FrameCount uint64
+
+	// ActionMenu feeds the engine-global F7 action-menu overlay.
+	ActionMenu actionmenu.Menu
+
+	// SequenceSkipper aborts the live Sequence behind the engine-global F7
+	// "Skip sequence" row. Nil = no live sequence.
+	SequenceSkipper SequenceSkipper
 
 	IsEnginePaused      bool
 	EnginePausedAdvance int8
@@ -68,15 +77,16 @@ func (c *AppContextHolder) TypedAppContext() *AppContext {
 }
 
 // ResetTransientState clears cross-scene runtime state — playing audio, active
-// dialogue, lingering VFX, and screen fades — so the next scene starts from a clean slate.
-// Normal phase progression carries this state intentionally; this is for jumps
-// that bypass it (e.g. the debug phase-jump overlay).
+// dialogue, lingering VFX, and screen fades — so the next scene starts clean.
 func (c *AppContext) ResetTransientState() {
 	if c.AudioManager != nil {
 		c.AudioManager.StopAll()
 	}
 	if c.DialogueManager != nil {
 		c.DialogueManager.Stop()
+	}
+	if c.DialogueBackdrop != nil {
+		c.DialogueBackdrop.Clear()
 	}
 	if c.VFX != nil {
 		c.VFX.Clear()
@@ -87,6 +97,8 @@ func (c *AppContext) ResetTransientState() {
 	if c.SolidColorOverlay != nil {
 		c.SolidColorOverlay.Reset()
 	}
+	c.SequenceSkipper = nil
+	c.ActionMenu = nil
 }
 
 func (c *AppContext) GoToCurrentPhaseScene(t navigation.Transition, freshInstance bool) {

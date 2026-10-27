@@ -3,7 +3,6 @@ package vfx
 import (
 	"image/color"
 
-	"github.com/boilerplate/ebiten-template/internal/engine/data/config"
 	"github.com/hajimehoshi/ebiten/v2"
 )
 
@@ -14,6 +13,7 @@ type FadeOverlay struct {
 	speed     float64
 	direction int // +1 = fade-out (0→255), -1 = fade-in (255→0)
 	color     color.RGBA
+	target    *ebiten.Image
 }
 
 // NewFadeOverlay creates a new fade overlay (inactive by default).
@@ -91,12 +91,15 @@ func (f *FadeOverlay) Draw(screen *ebiten.Image) {
 	if !f.IsPersisting() {
 		return
 	}
-	cfg := config.Get()
-	img := ebiten.NewImage(cfg.ScreenWidth, cfg.ScreenHeight)
+	width, height := screen.Bounds().Dx(), screen.Bounds().Dy()
+	if f.target == nil || f.target.Bounds().Dx() != width || f.target.Bounds().Dy() != height {
+		f.target = ebiten.NewImage(width, height)
+	}
 	rgba := f.color
 	rgba.A = uint8(f.alpha)
-	img.Fill(rgba)
-	screen.DrawImage(img, nil)
+	f.target.Clear()
+	f.target.Fill(rgba)
+	screen.DrawImage(f.target, nil)
 }
 
 // Alpha returns the current alpha value (for testing).

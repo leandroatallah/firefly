@@ -30,6 +30,8 @@ type Manager interface {
 	IsPlaying(name string) bool
 	IsPaused(name string) bool
 	SetVolume(volume float64)
+	// Volume returns the current master volume (0.0 to 1.0).
+	Volume() float64
 	PauseAll()
 	PauseCurrentMusic()
 	ResumeCurrentMusic()
@@ -60,14 +62,15 @@ func (a *AudioItem) Data() []byte {
 }
 
 type AudioManager struct {
-	audioContext *audio.Context
-	audioPlayers map[string]*audio.Player
-	volume       float64
-	noSound      bool
-	fadeCancel   map[string]context.CancelFunc
-	paused       map[string]bool
-	currentTrack string
-	currentLoop  bool
+	audioContext   *audio.Context
+	audioPlayers   map[string]*audio.Player
+	volume         float64
+	noSound        bool
+	fadeCancel     map[string]context.CancelFunc
+	paused         map[string]bool
+	currentTrack   string
+	currentLoop    bool
+	loopGeneration map[string]uint64
 
 	// mu guards the concurrent fields above (fadeCancel, paused, audioPlayers,
 	// currentTrack, currentLoop). Background fade / loop goroutines read these
@@ -85,12 +88,13 @@ func NewAudioManager() *AudioManager {
 		initialVolume = 0.0
 	}
 	return &AudioManager{
-		audioContext: audio.NewContext(sampleRate),
-		audioPlayers: make(map[string]*audio.Player),
-		volume:       initialVolume,
-		noSound:      noSound,
-		fadeCancel:   make(map[string]context.CancelFunc),
-		paused:       make(map[string]bool),
+		audioContext:   audio.NewContext(sampleRate),
+		audioPlayers:   make(map[string]*audio.Player),
+		volume:         initialVolume,
+		noSound:        noSound,
+		fadeCancel:     make(map[string]context.CancelFunc),
+		paused:         make(map[string]bool),
+		loopGeneration: make(map[string]uint64),
 	}
 }
 
@@ -195,6 +199,7 @@ func (am *AudioManager) PlayMusic(name string, loop bool) {
 	}
 
 	delete(am.paused, name)
+	am.loopGeneration[name]++
 	am.currentTrack = name
 	am.currentLoop = loop
 	vol := am.volume
@@ -252,16 +257,24 @@ func (am *AudioManager) PlayMusicFade(name string, loop bool, duration time.Dura
 func (am *AudioManager) startLoopGoroutine(name string) {
 	am.mu.Lock()
 	player, ok := am.audioPlayers[name]
+	am.loopGeneration[name]++
+	token := am.loopGeneration[name]
 	am.mu.Unlock()
 	if !ok {
 		return
 	}
 	go func() {
 		for {
+			am.mu.Lock()
+			current := am.loopGeneration[name] == token
+			am.mu.Unlock()
+			if !current {
+				return
+			}
 			for player.IsPlaying() {
 				time.Sleep(100 * time.Millisecond)
 				am.mu.Lock()
-				stop := am.fadeCancel[name] != nil || am.fadeCancel["_all"] != nil
+				stop := am.loopGeneration[name] != token || am.fadeCancel[name] != nil || am.fadeCancel["_all"] != nil
 				am.mu.Unlock()
 				if stop {
 					return
@@ -274,7 +287,7 @@ func (am *AudioManager) startLoopGoroutine(name string) {
 				for {
 					time.Sleep(100 * time.Millisecond)
 					am.mu.Lock()
-					if cancel := am.fadeCancel[name]; cancel != nil {
+					if am.loopGeneration[name] != token || am.fadeCancel[name] != nil {
 						delete(am.paused, name)
 						am.mu.Unlock()
 						return
@@ -291,7 +304,7 @@ func (am *AudioManager) startLoopGoroutine(name string) {
 			// A stop (StopAllMusic) or fade leaves a sentinel under "_all" or this
 			// track's key; if present, exit instead of reviving the track.
 			am.mu.Lock()
-			stop := am.fadeCancel["_all"] != nil || am.fadeCancel[name] != nil
+			stop := am.loopGeneration[name] != token || am.fadeCancel["_all"] != nil || am.fadeCancel[name] != nil
 			am.mu.Unlock()
 			if stop {
 				return
@@ -664,6 +677,9 @@ func (am *AudioManager) FadeOut(name string, duration time.Duration) {
 func (am *AudioManager) Stop(name string) {
 	am.mu.Lock()
 	player, ok := am.audioPlayers[name]
+	if ok {
+		am.loopGeneration[name]++
+	}
 	am.mu.Unlock()
 	if !ok {
 		return
@@ -674,6 +690,9 @@ func (am *AudioManager) Stop(name string) {
 
 func (am *AudioManager) StopAll() {
 	am.mu.Lock()
+	for name := range am.audioPlayers {
+		am.loopGeneration[name]++
+	}
 	players := make([]*audio.Player, 0, len(am.audioPlayers))
 	for _, p := range am.audioPlayers {
 		players = append(players, p)
@@ -720,6 +739,9 @@ func (am *AudioManager) StopAllMusic() {
 	// paused-wait branch both treat every track as not-paused.
 	for k := range am.paused {
 		delete(am.paused, k)
+	}
+	for k := range am.audioPlayers {
+		am.loopGeneration[k]++
 	}
 
 	// Clear the current track so ResumeCurrentMusic / FadeInCurrentTrack become

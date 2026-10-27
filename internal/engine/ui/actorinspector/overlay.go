@@ -101,7 +101,7 @@ func (o *Overlay) Draw(screen *ebiten.Image) {
 		return
 	}
 
-	overlayutil.DrawDimPanel(screen)
+	o.Base.DrawDimPanel(screen)
 
 	if o.face == nil {
 		return

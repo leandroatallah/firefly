@@ -7,6 +7,7 @@ import (
 
 	"github.com/boilerplate/ebiten-template/internal/engine/data/config"
 	"github.com/boilerplate/ebiten-template/internal/engine/debug"
+	"github.com/boilerplate/ebiten-template/internal/engine/ui/actionmenu"
 	"github.com/boilerplate/ebiten-template/internal/engine/ui/actorinspector"
 	"github.com/boilerplate/ebiten-template/internal/engine/ui/debugoverlay"
 	"github.com/boilerplate/ebiten-template/internal/engine/ui/phaseoverlay"
@@ -24,7 +25,14 @@ type Game struct {
 	debugOverlay    *debugoverlay.DebugOverlay
 	phaseOverlay    *phaseoverlay.PhaseOverlay
 	actorInspector  *actorinspector.Overlay
+	actionMenu      *actionmenu.Overlay
 }
+
+// isWindowFocused reports whether the game window is focused. It is a
+// package-level seam because ebiten.IsFocused is not mockable headless.
+//
+//nolint:gochecknoglobals // test seam
+var isWindowFocused = ebiten.IsFocused
 
 func NewGame(ctx *AppContext) *Game {
 	debug.Init("assets/data/debug.json")
@@ -38,6 +46,9 @@ func NewGame(ctx *AppContext) *Game {
 			}
 			return ctx.ActorManager
 		}),
+		actionMenu: actionmenu.New(func() actionmenu.Menu {
+			return compositeMenu(ctx)
+		}, ebiten.KeyF7),
 	}
 }
 
@@ -55,6 +66,11 @@ func (g *Game) PhaseOverlay() *phaseoverlay.PhaseOverlay {
 // ActorInspector returns the actor inspector overlay instance for external wiring.
 func (g *Game) ActorInspector() *actorinspector.Overlay {
 	return g.actorInspector
+}
+
+// ActionMenu returns the F7 action-menu overlay instance for external wiring.
+func (g *Game) ActionMenu() *actionmenu.Overlay {
+	return g.actionMenu
 }
 
 func (g *Game) Update() error {
@@ -136,12 +152,34 @@ func (g *Game) Update() error {
 			return nil
 		}
 
+		f7Toggled := inpututil.IsKeyJustPressed(ebiten.KeyF7)
+		if f7Toggled {
+			if g.actionMenu.IsOpen() {
+				g.actionMenu.Close()
+			} else {
+				g.actionMenu.Open()
+			}
+		}
+
+		if g.actionMenu.IsOpen() {
+			if !f7Toggled {
+				g.actionMenu.Update()
+			}
+			return nil
+		}
+
 		if inpututil.IsKeyJustPressed(ebiten.KeyF3) {
 			cfg.SlowMo = !cfg.SlowMo
 		}
 		if inpututil.IsKeyJustPressed(ebiten.KeyF4) {
 			cfg.FastForward = !cfg.FastForward
 		}
+	}
+
+	// Update dialogue backdrop animation before the scene so non-blocking
+	// backdrop commands advance independently of the scene's dialogue flow.
+	if g.AppContext.DialogueBackdrop != nil {
+		g.AppContext.DialogueBackdrop.Update()
 	}
 
 	// Update Dialogue Manager
@@ -155,7 +193,20 @@ func (g *Game) Update() error {
 }
 
 func (g *Game) Draw(screen *ebiten.Image) {
+	// While unfocused the window cannot present, so draw one cheap flat
+	// fill and skip all scene/dialogue/overlay draws. This keeps the
+	// Metal present queue bounded. Update stays unguarded: the sim keeps
+	// running and refocus lands on the advanced state (jump expected).
+	if !isWindowFocused() {
+		screen.Fill(color.Black)
+		return
+	}
 	g.AppContext.SceneManager.Draw(screen)
+
+	// Draw the backdrop between the current scene and dialogue speech.
+	if g.AppContext.DialogueBackdrop != nil {
+		g.AppContext.DialogueBackdrop.Draw(screen)
+	}
 
 	// Draw Dialogue Manager
 	if g.AppContext.DialogueManager != nil {
@@ -167,6 +218,7 @@ func (g *Game) Draw(screen *ebiten.Image) {
 	g.debugOverlay.Draw(screen)
 	g.phaseOverlay.Draw(screen)
 	g.actorInspector.Draw(screen)
+	g.actionMenu.Draw(screen)
 }
 
 func (g *Game) Layout(outsideWidth, outsideHeight int) (int, int) {

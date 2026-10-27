@@ -73,14 +73,24 @@ type ShootingConfig struct {
 	Directions      int   `json:"directions,omitempty"`
 }
 
+// ClickMoveConfig defines click-to-move parameters. Mode reuses the movement
+// mode enum: "" | "horizontal" (default) drives X only; "eight_dir" drives X+Y.
+// Tolerance is the arrival distance in pixels; 0 = default (2).
+type ClickMoveConfig struct {
+	Enabled   *bool  `json:"enabled,omitempty"`
+	Mode      string `json:"mode,omitempty"`
+	Tolerance int    `json:"tolerance,omitempty"`
+}
+
 // SkillsConfig defines all skill configurations for an entity.
 // Game-specific skills (e.g. disconnect) are parsed by the game layer
 // directly from the asset file; engine schemas stay agnostic of them.
 type SkillsConfig struct {
-	Movement *MovementConfig `json:"movement,omitempty"`
-	Jump     *JumpConfig     `json:"jump,omitempty"`
-	Dash     *DashConfig     `json:"dash,omitempty"`
-	Shooting *ShootingConfig `json:"shooting,omitempty"`
+	Movement  *MovementConfig  `json:"movement,omitempty"`
+	Jump      *JumpConfig      `json:"jump,omitempty"`
+	Dash      *DashConfig      `json:"dash,omitempty"`
+	Shooting  *ShootingConfig  `json:"shooting,omitempty"`
+	ClickMove *ClickMoveConfig `json:"click_move,omitempty"`
 }
 
 // EnemyWeaponConfig defines the weapon configuration for an enemy entity.

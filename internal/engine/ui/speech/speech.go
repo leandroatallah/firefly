@@ -28,6 +28,15 @@ type Speech interface {
 	IsAccumulative() bool
 	SetAccumulative(bool)
 	SetIndicator(*ebiten.Image)
+
+	// Options support for multi-choice dialogue. SetOptions stores the list of
+	// selectable choices; SetSelectedIndex/SelectedIndex read and write the
+	// highlighted option. An empty list means the speech is not a choice
+	// prompt.
+	SetOptions(options []string)
+	Options() []string
+	SetSelectedIndex(index int)
+	SelectedIndex() int
 }
 
 type SpeechBase struct {
@@ -44,6 +53,8 @@ type SpeechBase struct {
 	skipFlash     int
 	accumulative  bool
 	Indicator     *ebiten.Image
+	options       []string
+	selectedIndex int
 }
 
 func NewSpeechBase(fontSource *SpeechFont) *SpeechBase {
@@ -160,6 +171,41 @@ func (s *SpeechBase) SetAccumulative(acc bool) {
 
 func (s *SpeechBase) SetIndicator(img *ebiten.Image) {
 	s.Indicator = img
+}
+
+// SetOptions stores the choice options. A defensive copy is taken so callers
+// mutating their slice afterwards cannot corrupt the speech state. An empty
+// slice clears the options entirely (nil is stored).
+func (s *SpeechBase) SetOptions(options []string) {
+	if len(options) == 0 {
+		s.options = nil
+		s.selectedIndex = 0
+		return
+	}
+	s.options = append([]string{}, options...)
+	if s.selectedIndex < 0 || s.selectedIndex >= len(s.options) {
+		s.selectedIndex = 0
+	}
+}
+
+// Options returns the stored options (defensive copy; nil when none).
+func (s *SpeechBase) Options() []string {
+	if len(s.options) == 0 {
+		return nil
+	}
+	return append([]string{}, s.options...)
+}
+
+// SetSelectedIndex clamps the highlighted option to the valid range so a
+// stale index from a previous choice prompt cannot point outside the list.
+// With no options set the index stays 0.
+func (s *SpeechBase) SetSelectedIndex(index int) {
+	s.selectedIndex = max(0, min(index, len(s.options)-1))
+}
+
+// SelectedIndex returns the currently highlighted option (0-based).
+func (s *SpeechBase) SelectedIndex() int {
+	return s.selectedIndex
 }
 
 func (s *SpeechBase) Image(screen *ebiten.Image) *ebiten.Image {

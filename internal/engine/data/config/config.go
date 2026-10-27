@@ -36,6 +36,12 @@ type AppConfig struct {
 	ScreenHeight int
 	Physics      PhysicsConfig
 
+	// ResolutionN is the windowed resolution preset: N is the integer
+	// multiple of the base canvas (ScreenWidth×ScreenHeight) applied via
+	// ebiten.SetWindowSize and cycled by the options-menu Resolution row.
+	// Values below 1 are treated as 1 (see window.ScaleN).
+	ResolutionN int
+
 	DefaultVolume float64
 
 	MainFontFace  string
@@ -46,6 +52,7 @@ type AppConfig struct {
 	SequenceDebug bool
 	NoSound       bool
 	SkipIntro     bool
+	SkipSequences bool
 	Fullscreen    bool
 	Language      string
 
@@ -69,6 +76,11 @@ type AppConfig struct {
 	ScreenFlipSpeed     float64
 	FadeHoldDuration    time.Duration // black screen before scene change
 	FadeVisibleDuration time.Duration // black screen after scene change (before fade in)
+
+	// HubGateMode controls how unavailable hub interactables are surfaced:
+	// "hide" (default) suppresses the prompt, "disable" shows it but blocks
+	// confirmation.
+	HubGateMode string
 }
 
 // Package-level config singleton: loaded once at startup

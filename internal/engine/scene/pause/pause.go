@@ -11,11 +11,14 @@ import (
 )
 
 type PauseScreen struct {
-	isPaused   bool
-	disable    bool
-	count      int
-	key        ebiten.Key
-	disableFor time.Duration
+	isPaused            bool
+	disable             bool
+	count               int
+	key                 ebiten.Key
+	extraKey            ebiten.Key
+	hasExtra            bool
+	disableFor          time.Duration
+	inputDisabledFrames int
 
 	menu *menu.Menu
 	font *font.FontText
@@ -31,8 +34,19 @@ func NewPauseScreen(key ebiten.Key, disableFor time.Duration) *PauseScreen {
 	}
 }
 
+// SetExtraKey installs a second toggle key (e.g. Escape alongside Enter).
+// The pause toggles when either key is just pressed.
+func (p *PauseScreen) SetExtraKey(key ebiten.Key) {
+	p.extraKey = key
+	p.hasExtra = true
+}
+
 func (p *PauseScreen) Update() {
-	p.handlePause()
+	if p.inputDisabledFrames > 0 {
+		p.inputDisabledFrames--
+	} else {
+		p.handlePause()
+	}
 
 	if p.isPaused {
 		p.count++
@@ -58,6 +72,10 @@ func (p *PauseScreen) handlePause() {
 
 	if inpututil.IsKeyJustPressed(p.key) {
 		p.Toggle()
+		return
+	}
+	if p.hasExtra && inpututil.IsKeyJustPressed(p.extraKey) {
+		p.Toggle()
 	}
 }
 
@@ -81,6 +99,18 @@ func (p *PauseScreen) Toggle() {
 			p.onFinish(p)
 		}
 	}
+}
+
+// DisableInputFor prevents the pause toggle from consuming input during the
+// initial frames of a newly-entered scene. This avoids a confirm key press
+// carried over from the previous scene opening pause accidentally.
+func (p *PauseScreen) DisableInputFor(duration time.Duration) {
+	p.inputDisabledFrames = timing.FromDuration(duration)
+}
+
+// InputDisabledForTest reports the remaining post-scene input guard frames.
+func (p *PauseScreen) InputDisabledForTest() int {
+	return p.inputDisabledFrames
 }
 
 func (p *PauseScreen) IsPaused() bool {

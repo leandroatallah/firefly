@@ -3,7 +3,6 @@ package vfx
 import (
 	"image/color"
 
-	"github.com/boilerplate/ebiten-template/internal/engine/data/config"
 	"github.com/hajimehoshi/ebiten/v2"
 )
 
@@ -12,6 +11,7 @@ type SolidColor struct {
 	animating bool
 	duration  int
 	color     color.RGBA
+	target    *ebiten.Image
 }
 
 // NewSolidColor creates a new solid color overlay (inactive by default).
@@ -60,11 +60,14 @@ func (f *SolidColor) Draw(screen *ebiten.Image) {
 		return
 	}
 
-	cfg := config.Get()
-	img := ebiten.NewImage(cfg.ScreenWidth, cfg.ScreenHeight)
+	width, height := screen.Bounds().Dx(), screen.Bounds().Dy()
+	if f.target == nil || f.target.Bounds().Dx() != width || f.target.Bounds().Dy() != height {
+		f.target = ebiten.NewImage(width, height)
+	}
 	rgba := f.color
-	img.Fill(rgba)
-	screen.DrawImage(img, nil)
+	f.target.Clear()
+	f.target.Fill(rgba)
+	screen.DrawImage(f.target, nil)
 }
 
 // SetColor define the base color

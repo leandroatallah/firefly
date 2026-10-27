@@ -43,6 +43,23 @@ type Bounds struct {
 	Width, Height    float64
 }
 
+// ovalCache is the owner-local reusable oval target. It holds the last
+// rasterized (w, h, color) key; any key change recreates exactly once.
+// The cached image is only ever used as a Draw source, never mutated
+// in place, so reuse across frames is safe.
+//
+//nolint:gochecknoglobals
+var (
+	ovalCacheImg      *ebiten.Image
+	ovalCacheW        int
+	ovalCacheH        int
+	ovalCacheR        uint32
+	ovalCacheG        uint32
+	ovalCacheB        uint32
+	ovalCacheA        uint32
+	ovalCacheHasEntry bool
+)
+
 // drawOval is the production drawer wired into ovalDrawerFn.
 func drawOval(screen *ebiten.Image, cam *camera.Controller, b Bounds, c color.Color) {
 	w := math.Round(b.Width)
@@ -56,10 +73,18 @@ func drawOval(screen *ebiten.Image, cam *camera.Controller, b Bounds, c color.Co
 	iw := int(w)
 	ih := int(h)
 
-	img := ebiten.NewImage(iw, ih)
-	vector.DrawFilledCircle(img, float32(w/2), float32(h/2), float32(w/2), c, false)
-
 	r, g, bl, a := c.RGBA()
+	if !ovalCacheHasEntry || ovalCacheImg == nil || ovalCacheW != iw || ovalCacheH != ih ||
+		ovalCacheR != r || ovalCacheG != g || ovalCacheB != bl || ovalCacheA != a {
+		img := ebiten.NewImage(iw, ih)
+		vector.FillCircle(img, float32(w/2), float32(h/2), float32(w/2), c, false)
+		ovalCacheImg = img
+		ovalCacheW, ovalCacheH = iw, ih
+		ovalCacheR, ovalCacheG, ovalCacheB, ovalCacheA = r, g, bl, a
+		ovalCacheHasEntry = true
+	}
+
+	img := ovalCacheImg
 	op := &ebiten.DrawImageOptions{}
 	op.ColorScale.SetR(float32(r) / 0xffff)
 	op.ColorScale.SetG(float32(g) / 0xffff)

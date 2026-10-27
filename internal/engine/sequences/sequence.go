@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/boilerplate/ebiten-template/internal/engine/contracts/sequences"
 )
@@ -14,10 +15,14 @@ import (
 type Sequence struct {
 	commands            []sequences.Command
 	BlockPlayerMovement bool
-	interruptible       bool
-	oneTime             bool
-	Path                string
-	blockSequenceFlags  []bool
+	// KeepBubbleOpen holds the dialogue bubble open for the whole sequence:
+	// it opens at sequence start and stays (empty while no dialogue is
+	// active) until the sequence ends. Opt-in, off by default.
+	KeepBubbleOpen     bool
+	interruptible      bool
+	oneTime            bool
+	Path               string
+	blockSequenceFlags []bool
 }
 
 func (s *Sequence) Commands() []sequences.Command {
@@ -46,6 +51,9 @@ type CommandData struct {
 
 	// Fields for "dialogue"
 	Lines               []string `json:"lines,omitempty"`
+	Speakers            []string `json:"speakers,omitempty"`
+	Moods               []string `json:"moods,omitempty"`
+	Sides               []string `json:"sides,omitempty"`
 	Position            string   `json:"position,omitempty"`
 	SpeechSpeed         int      `json:"speech_speed,omitempty"`
 	SpeechID            string   `json:"speech_id,omitempty"`
@@ -55,8 +63,19 @@ type CommandData struct {
 	Accumulative        *bool    `json:"accumulative,omitempty"`
 	HideIndicator       *bool    `json:"hide_indicator,omitempty"`
 
-	// Fields for "delay"
-	Frames int `json:"frames,omitempty"`
+	// Fields for "choice"
+	Message      string   `json:"message,omitempty"`
+	Options      []string `json:"options,omitempty"`
+	OptionsEvent string   `json:"options_event,omitempty"`
+	Speaker      string   `json:"speaker,omitempty"`
+	Mood         string   `json:"mood,omitempty"`
+	Side         string   `json:"side,omitempty"`
+
+	// Fields for "delay" and dialogue backdrop fades
+	Frames     int    `json:"frames,omitempty"`
+	ImagePath  string `json:"image,omitempty"`
+	Slot       string `json:"slot,omitempty"`
+	FadeFrames int    `json:"fade_frames,omitempty"`
 
 	// Fields for "move_actor"
 	TargetID string  `json:"target_id,omitempty"`
@@ -119,6 +138,7 @@ type CommandData struct {
 type SequenceData struct {
 	Commands            []CommandData `json:"commands"`
 	BlockPlayerMovement bool          `json:"block_player_movement,omitempty"`
+	KeepBubbleOpen      bool          `json:"keep_bubble_open,omitempty"`
 	Interruptible       *bool         `json:"interruptible,omitempty"`
 	OneTime             *bool         `json:"one_time,omitempty"`
 }
@@ -131,9 +151,19 @@ func (cd *CommandData) ToCommand() sequences.Command {
 		if speed == 0 && cd.Speed > 0 {
 			speed = int(cd.Speed)
 		}
-		return &DialogueCommand{Lines: cd.Lines, Position: cd.Position, Speed: speed, SpeechID: cd.SpeechID, SpeechAudio: cd.SpeechAudio, EnableSpeechSkip: cd.EnableSpeechSkip, EnablePlayerAdvance: cd.EnablePlayerAdvance, Accumulative: cd.Accumulative, HideIndicator: cd.HideIndicator}
+		return &DialogueCommand{Lines: cd.Lines, Speakers: cd.Speakers, Moods: cd.Moods, Sides: cd.Sides, Position: cd.Position, Speed: speed, SpeechID: cd.SpeechID, SpeechAudio: cd.SpeechAudio, EnableSpeechSkip: cd.EnableSpeechSkip, EnablePlayerAdvance: cd.EnablePlayerAdvance, Accumulative: cd.Accumulative, HideIndicator: cd.HideIndicator}
+	case "choice":
+		speed := cd.SpeechSpeed
+		if speed == 0 && cd.Speed > 0 {
+			speed = int(cd.Speed)
+		}
+		return &ChoiceCommand{Message: cd.Message, Options: cd.Options, Position: cd.Position, Speed: speed, OptionsEvent: cd.OptionsEvent, SpeechID: cd.SpeechID, Speaker: cd.Speaker, Mood: cd.Mood, Side: cd.Side}
 	case "dialogue_reset":
 		return &DialogueResetCommand{}
+	case "dialogue_backdrop":
+		return &DialogueBackdropCommand{ImagePath: cd.ImagePath, Slot: cd.Slot, FadeFrames: cd.FadeFrames}
+	case "clear_dialogue_backdrops":
+		return &ClearDialogueBackdropsCommand{}
 	case "delay":
 		return &DelayCommand{Frames: cd.Frames}
 	case "fade_out":
@@ -199,6 +229,10 @@ func (cd *CommandData) ToCommand() sequences.Command {
 			TargetID: cd.TargetID,
 			Duration: cd.Duration,
 		}
+	case "camera_pan_right":
+		return &CameraPanRightCommand{
+			Duration: cd.Duration,
+		}
 	case "camera_shake":
 		return &CameraShakeCommand{
 			Trauma: cd.Trauma,
@@ -260,6 +294,40 @@ func (cd *CommandData) ToCommand() sequences.Command {
 	return nil
 }
 
+// InferSpeaker derives the speaking character from a dialogue i18n key of
+// the form "dialogue.<speaker>.<line>" (e.g. "dialogue.master.intro_1" ->
+// "master"). Namespaced keys like "dialogue.room.shop.greeting" resolve to
+// the segment after the namespace ("shop"). Anything else yields "" (no
+// portrait), keeping unprefixed or free-text lines on the legacy path.
+func InferSpeaker(key string) string {
+	seg := strings.Split(key, ".")
+	if len(seg) < 3 || seg[0] != "dialogue" {
+		return ""
+	}
+	if seg[1] == "room" {
+		if len(seg) < 4 {
+			return ""
+		}
+		return seg[2]
+	}
+	if seg[1] == "opening" {
+		// The opening encounter groups its localized lines under one story
+		// namespace, so the namespace itself is not the portrait speaker.
+		line := seg[len(seg)-1]
+		switch {
+		case strings.HasPrefix(line, "intro_1"), strings.HasPrefix(line, "intro_3"),
+			strings.HasPrefix(line, "player_"), strings.HasPrefix(line, "defeat_2"):
+			return "belmont"
+		case strings.HasPrefix(line, "intro_2"), strings.HasPrefix(line, "intro_4"),
+			strings.HasPrefix(line, "enemy_"), strings.HasPrefix(line, "defeat_1"),
+			strings.HasPrefix(line, "defeat_3"):
+			return "dirty_fighter"
+		}
+		return ""
+	}
+	return seg[1]
+}
+
 // NewSequenceFromJSON loads a sequence from an absolute file path on the OS filesystem.
 func NewSequenceFromJSON(filePath string) (*Sequence, error) {
 	dir, file := filepath.Split(filePath)
@@ -314,6 +382,7 @@ func NewSequenceFromFS(fsys fs.FS, filePath string, fullPath ...string) (*Sequen
 	return &Sequence{
 		commands:            commands,
 		BlockPlayerMovement: sequenceData.BlockPlayerMovement,
+		KeepBubbleOpen:      sequenceData.KeepBubbleOpen,
 		interruptible:       interruptible,
 		oneTime:             oneTime,
 		Path:                storedPath,

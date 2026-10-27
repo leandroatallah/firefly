@@ -3,6 +3,7 @@ package mocks
 import (
 	"github.com/boilerplate/ebiten-template/internal/engine/audio"
 	"github.com/boilerplate/ebiten-template/internal/engine/contracts/dialogue"
+	"github.com/boilerplate/ebiten-template/internal/engine/event"
 	"github.com/boilerplate/ebiten-template/internal/engine/ui/speech"
 	"github.com/hajimehoshi/ebiten/v2"
 )
@@ -26,7 +27,13 @@ type MockDialogueManager struct {
 	ApplyDefaultSpeechAudioFunc func(lineCount int)
 	SetSpeechSkipEnabledFunc    func(enabled bool)
 	SetPlayerAdvanceEnabledFunc func(enabled bool)
+	SetPersistentBubbleFunc     func(enabled bool)
 	ShowMessagesFunc            func(lines []string, position string, speed int)
+	ShowLinesFunc               func(lines []dialogue.DialogueLine, position string, speed int)
+	ShowChoiceFunc              func(message string, options []string, position string, speed int)
+	ShowChoiceWithSpeakerFunc   func(message string, options []string, position string, speed int, speaker, mood, side string)
+	SelectedOptionFunc          func() int
+	SetEventManagerFunc         func(m *event.Manager)
 
 	UpdateCalls                  int
 	DrawCalls                    int
@@ -45,17 +52,32 @@ type MockDialogueManager struct {
 	ApplyDefaultSpeechAudioCalls int
 	SetSpeechSkipEnabledCalls    int
 	SetPlayerAdvanceEnabledCalls int
+	SetPersistentBubbleCalls     int
 	ShowMessagesCalls            int
+	ShowLinesCalls               int
+	ShowChoiceCalls              int
+	ShowChoiceWithSpeakerCalls   int
+	SelectedOptionCalls          int
+	SetEventManagerCalls         int
 
-	LastAddedSpeech speech.Speech
-	LastSpeechID    string
-	LastPosition    string
-	LastSpeed       int
-	LastLines       []string
-	LastAudioPaths  []string
-	LastAudioMgr    *audio.AudioManager
-	IsSpeakingValue bool
-	ActiveSpeech    speech.Speech
+	LastAddedSpeech     speech.Speech
+	LastSpeechID        string
+	LastPosition        string
+	LastSpeed           int
+	LastLines           []string
+	LastDialogueLines   []dialogue.DialogueLine
+	LastChoiceSpeaker   string
+	LastChoiceMood      string
+	LastChoiceSide      string
+	LastAudioPaths      []string
+	LastAudioMgr        *audio.AudioManager
+	IsSpeakingValue     bool
+	PersistentBubble    bool
+	ActiveSpeech        speech.Speech
+	LastMessage         string
+	LastOptions         []string
+	SelectedOptionValue int
+	LastEventManager    *event.Manager
 }
 
 func (m *MockDialogueManager) Update() error {
@@ -187,6 +209,14 @@ func (m *MockDialogueManager) SetPlayerAdvanceEnabled(enabled bool) {
 	}
 }
 
+func (m *MockDialogueManager) SetPersistentBubble(enabled bool) {
+	m.SetPersistentBubbleCalls++
+	m.PersistentBubble = enabled
+	if m.SetPersistentBubbleFunc != nil {
+		m.SetPersistentBubbleFunc(enabled)
+	}
+}
+
 func (m *MockDialogueManager) ShowMessages(lines []string, position string, speed int) {
 	m.ShowMessagesCalls++
 	m.LastLines = lines
@@ -194,6 +224,56 @@ func (m *MockDialogueManager) ShowMessages(lines []string, position string, spee
 	m.LastSpeed = speed
 	if m.ShowMessagesFunc != nil {
 		m.ShowMessagesFunc(lines, position, speed)
+	}
+}
+
+func (m *MockDialogueManager) ShowChoice(message string, options []string, position string, speed int) {
+	m.ShowChoiceCalls++
+	m.LastMessage = message
+	m.LastOptions = options
+	m.LastPosition = position
+	m.LastSpeed = speed
+	if m.ShowChoiceFunc != nil {
+		m.ShowChoiceFunc(message, options, position, speed)
+	}
+}
+
+func (m *MockDialogueManager) ShowLines(lines []dialogue.DialogueLine, position string, speed int) {
+	m.ShowLinesCalls++
+	m.LastDialogueLines = lines
+	m.LastPosition = position
+	m.LastSpeed = speed
+	if m.ShowLinesFunc != nil {
+		m.ShowLinesFunc(lines, position, speed)
+	}
+}
+
+func (m *MockDialogueManager) ShowChoiceWithSpeaker(message string, options []string, position string, speed int, speaker, mood, side string) {
+	m.ShowChoiceWithSpeakerCalls++
+	m.LastMessage = message
+	m.LastOptions = options
+	m.LastPosition = position
+	m.LastSpeed = speed
+	m.LastChoiceSpeaker = speaker
+	m.LastChoiceMood = mood
+	m.LastChoiceSide = side
+	if m.ShowChoiceWithSpeakerFunc != nil {
+		m.ShowChoiceWithSpeakerFunc(message, options, position, speed, speaker, mood, side)
+	}
+}
+func (m *MockDialogueManager) SelectedOption() int {
+	m.SelectedOptionCalls++
+	if m.SelectedOptionFunc != nil {
+		return m.SelectedOptionFunc()
+	}
+	return m.SelectedOptionValue
+}
+
+func (m *MockDialogueManager) SetEventManager(mgr *event.Manager) {
+	m.SetEventManagerCalls++
+	m.LastEventManager = mgr
+	if m.SetEventManagerFunc != nil {
+		m.SetEventManagerFunc(mgr)
 	}
 }
 

@@ -83,9 +83,63 @@ func (c *Controller) SetFollowing(following bool) {
 	c.isFollowing = following
 }
 
-// SetBounds restricts the camera movement to the specified rectangle.
+// SetBounds restricts the camera movement to the specified rectangle. If the
+// camera is already positioned outside the new bounds, it is snapped to the
+// nearest in-bounds center so the viewport does not glide into place on the
+// next Update.
 func (c *Controller) SetBounds(bounds *image.Rectangle) {
 	c.bounds = bounds
+	if bounds == nil {
+		return
+	}
+	cx, cy := c.GetActualCenter()
+	cx, cy = c.clampToBounds(cx, cy)
+	c.SetCenter(cx, cy)
+}
+
+// clampToBounds clamps a camera center position to the configured bounds.
+// Bounds describe the world rectangle the viewport must stay inside; the
+// center is constrained so the viewport edges never leave that rectangle.
+// Returns the input unchanged when no bounds are set.
+func (c *Controller) clampToBounds(x, y float64) (float64, float64) {
+	if c.bounds == nil {
+		return x, y
+	}
+
+	// Calculate viewport half-dimensions
+	halfW := c.screenWidth / 2
+	halfH := c.screenHeight / 2
+
+	// Calculate min and max center positions. A degenerate axis (world
+	// narrower/shorter than the viewport) collapses to the bounds center so
+	// minX <= maxX always holds — otherwise the two clamps below oscillate
+	// and the camera jitters at the map edge.
+	minX := float64(c.bounds.Min.X) + halfW
+	maxX := float64(c.bounds.Max.X) - halfW
+	if float64(c.bounds.Dx()) < c.screenWidth {
+		minX = float64(c.bounds.Min.X) + float64(c.bounds.Dx())/2
+		maxX = minX
+	}
+	minY := float64(c.bounds.Min.Y) + halfH
+	maxY := float64(c.bounds.Max.Y) - halfH
+	if float64(c.bounds.Dy()) < c.screenHeight {
+		minY = float64(c.bounds.Min.Y) + float64(c.bounds.Dy())/2
+		maxY = minY
+	}
+
+	if x < minX {
+		x = minX
+	}
+	if x > maxX {
+		x = maxX
+	}
+	if y < minY {
+		y = minY
+	}
+	if y > maxY {
+		y = maxY
+	}
+	return x, y
 }
 
 // Bounds returns the current camera movement restrictions.
@@ -109,6 +163,14 @@ func (c *Controller) GetCenter() (float64, float64) {
 // GetActualCenter returns the actual smoothed camera center position from kamera.
 func (c *Controller) GetActualCenter() (float64, float64) {
 	return c.cam.Center()
+}
+
+// ScreenToWorldX maps a screen-space X coordinate to world space using the
+// camera's actual (smoothed) center. Used by click-to-move scenes to convert
+// pointer positions into world targets.
+func (c *Controller) ScreenToWorldX(screenX int) int {
+	centerX, _ := c.GetActualCenter()
+	return int(centerX - c.screenWidth/2 + float64(screenX))
 }
 
 // SetPositionTopLeft positions the camera so that (x, y) appears at the top-left corner of the screen.
@@ -162,33 +224,7 @@ func (c *Controller) Update() {
 		targetY = c.centerY
 	}
 
-	if c.bounds != nil {
-		// Calculate viewport half-dimensions
-		halfW := c.screenWidth / 2
-		halfH := c.screenHeight / 2
-
-		// Calculate min and max center positions
-		minX := float64(c.bounds.Min.X) + halfW
-		maxX := float64(c.bounds.Max.X) - halfW
-		minY := float64(c.bounds.Min.Y) + halfH
-		maxY := float64(c.bounds.Max.Y) - halfH
-
-		// Clamp targetX
-		if targetX < minX {
-			targetX = minX
-		}
-		if targetX > maxX {
-			targetX = maxX
-		}
-
-		// Clamp targetY
-		if targetY < minY {
-			targetY = minY
-		}
-		if targetY > maxY {
-			targetY = maxY
-		}
-	}
+	targetX, targetY = c.clampToBounds(targetX, targetY)
 
 	c.cam.LookAt(targetX, targetY)
 	// Update stored center to match actual camera position
