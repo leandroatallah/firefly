@@ -116,7 +116,7 @@ func (o *PhaseOverlay) Draw(screen *ebiten.Image) {
 		return
 	}
 
-	o.Base.DrawDimPanel(screen)
+	o.DrawDimPanel(screen)
 
 	if o.face == nil {
 		return

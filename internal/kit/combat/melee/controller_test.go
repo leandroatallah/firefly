@@ -174,7 +174,6 @@ func TestController_HandleInput_Buffer_FiredWhileSwinging(t *testing.T) {
 }
 
 func TestController_HandleInput_Interrupter_ResetsCombo(t *testing.T) {
-	const animFrames = 8
 	w := threeStepWeapon()
 	interrupter := &stubInterrupter{}
 	c := newControllerWith(w, interrupter.fire, nil)

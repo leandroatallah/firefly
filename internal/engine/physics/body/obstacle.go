@@ -103,7 +103,7 @@ func (o *ObstacleRect) AddCollisionBodies(list ...body.Collidable) {
 func (o *ObstacleRect) Draw(screen *ebiten.Image) {
 	rect := o.GetShape().(*Rect)
 	x, y := o.GetPositionMin()
-	vector.DrawFilledRect(
+	vector.FillRect(
 		screen,
 		float32(x),
 		float32(y),

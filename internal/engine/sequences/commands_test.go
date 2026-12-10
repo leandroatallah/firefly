@@ -43,6 +43,10 @@ func (s *stubSpeech) SetSkipFlash(_ int)             {}
 func (s *stubSpeech) IsAccumulative() bool           { return s.accumulativeVal }
 func (s *stubSpeech) SetAccumulative(v bool)         { s.accumulativeVal = v }
 func (s *stubSpeech) SetIndicator(v *ebiten.Image)   { s.indicatorVal = v }
+func (s *stubSpeech) SetOptions(_ []string)          {}
+func (s *stubSpeech) Options() []string              { return nil }
+func (s *stubSpeech) SetSelectedIndex(_ int)         {}
+func (s *stubSpeech) SelectedIndex() int             { return 0 }
 
 func newTestDialogueManager() dialogue.Manager {
 	stub := &stubSpeech{id: dialogue.BubbleSpeechID}

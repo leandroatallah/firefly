@@ -304,7 +304,9 @@ func TestMeleeAttackState_DynamicReturnTo(t *testing.T) {
 			w := newTestMeleeWeaponForState(owner)
 
 			const animFrames = 6
-			st := kitstates.NewMeleeAttackState(owner, sp, w, nil /*vfx*/, nil)
+			policy := newStubMeleePolicy()
+			policy.returnState = tc.want
+			st := kitstates.NewMeleeAttackState(owner, sp, w, nil /*vfx*/, policy)
 			st.SetAnimationFrames(animFrames)
 			st.OnStart(0)
 
@@ -430,7 +432,9 @@ func TestMeleeAttackState_AirMelee_ReturnsToFalling(t *testing.T) {
 	w := newTestMeleeWeaponForState(owner)
 
 	const animFrames = 6
-	st := kitstates.NewMeleeAttackState(owner, sp, w, nil, nil)
+	policy := newStubMeleePolicy()
+	policy.returnState = actors.Falling
+	st := kitstates.NewMeleeAttackState(owner, sp, w, nil, policy)
 	st.SetAnimationFrames(animFrames)
 	st.OnStart(0)
 

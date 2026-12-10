@@ -56,11 +56,11 @@ func (b *CollidableBody) DrawCollisionBox(screen *ebiten.Image, position image.R
 		height := float32(collisionRect.Dy())
 
 		// Draw on the 'screen' (which is the sprite) at the relative offset.
-		vector.DrawFilledRect(
+		vector.FillRect(
 			screen,
 			offsetX, offsetY, width, height,
 			color.RGBA{0, 0xaa, 0, 0xff}, false)
-		vector.DrawFilledRect(
+		vector.FillRect(
 			screen,
 			offsetX+1, offsetY+1, width-2, height-2,
 			color.RGBA{0, 0xff, 0, 0xff}, false)

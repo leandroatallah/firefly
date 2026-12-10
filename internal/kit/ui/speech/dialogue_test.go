@@ -157,10 +157,9 @@ func TestManager_Draw(t *testing.T) {
 // typingSpeech is a Speech implementation that advances one character per
 // Update call, enabling deterministic typing-sound rotation tests.
 type typingSpeech struct {
-	id               string
-	visible          bool
-	spellingComplete bool
-	spelled          int
+	id      string
+	visible bool
+	spelled int
 }
 
 func (t *typingSpeech) ID() string                             { return t.id }
@@ -168,6 +167,10 @@ func (t *typingSpeech) Show()                                  { t.visible = tru
 func (t *typingSpeech) Hide()                                  { t.visible = false }
 func (t *typingSpeech) Visible() bool                          { return t.visible }
 func (t *typingSpeech) SetIndicator(*ebiten.Image)             {}
+func (t *typingSpeech) SetOptions(_ []string)                  {}
+func (t *typingSpeech) Options() []string                      { return nil }
+func (t *typingSpeech) SetSelectedIndex(_ int)                 {}
+func (t *typingSpeech) SelectedIndex() int                     { return 0 }
 func (t *typingSpeech) ResetText()                             { t.spelled = 0 }
 func (t *typingSpeech) SetID(id string)                        { t.id = id }
 func (t *typingSpeech) SetSpellingDelay(d int)                 {}

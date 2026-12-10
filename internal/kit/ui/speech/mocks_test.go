@@ -21,6 +21,8 @@ type mockSpeech struct {
 	hideCalled        int
 	setPositionCalled string
 	setSpeedCalled    int
+	options           []string
+	selectedIndex     int
 }
 
 func (m *mockSpeech) ID() string                             { return m.id }
@@ -44,3 +46,7 @@ func (m *mockSpeech) SetSkipFlash(frames int)                {}
 func (m *mockSpeech) IsAccumulative() bool                   { return false }
 func (m *mockSpeech) SetAccumulative(bool)                   {}
 func (m *mockSpeech) SetIndicator(*ebiten.Image)             {}
+func (m *mockSpeech) SetOptions(options []string)            { m.options = append([]string{}, options...) }
+func (m *mockSpeech) Options() []string                      { return m.options }
+func (m *mockSpeech) SetSelectedIndex(index int)             { m.selectedIndex = index }
+func (m *mockSpeech) SelectedIndex() int                     { return m.selectedIndex }

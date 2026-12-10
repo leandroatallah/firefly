@@ -361,7 +361,7 @@ func (s *PlatformerPhaseScene) buildPauseScreen() {
 		}
 	})
 	s.pauseScreen.SetOnFinish(func(p *pause.PauseScreen) {
-		if s.appCtx.AudioManager != nil && !(s.IsMusicSuppressed != nil && s.IsMusicSuppressed()) {
+		if s.appCtx.AudioManager != nil && (s.IsMusicSuppressed == nil || !s.IsMusicSuppressed()) {
 			s.appCtx.AudioManager.ResumeCurrentMusic()
 		}
 	})
@@ -373,9 +373,18 @@ func (s *PlatformerPhaseScene) buildSequencePlayer() {
 		s.sequencePlayer = sequences.NewSequencePlayer(s.appCtx)
 		s.allowPause = phase.GoalType != phases.SequenceGoalType
 		s.sequencePlayer.PlaySequence(phase.SequencePath)
+		if s.sequencePlayer != nil {
+			s.appCtx.SequenceSkipper = &app.PlayerSkipper{Player: s.sequencePlayer}
+		}
 	} else {
 		s.allowPause = true
 	}
+}
+
+// SequencePlayer exposes the scene's sequence player (nil when the phase
+// carries no sequence).
+func (s *PlatformerPhaseScene) SequencePlayer() sequencestypes.Player {
+	return s.sequencePlayer
 }
 
 func (s *PlatformerPhaseScene) initGoal() {
@@ -484,6 +493,7 @@ func (s *PlatformerPhaseScene) OnFinish() {
 	if s.appCtx == nil {
 		return
 	}
+	app.ClearSequenceSkipper(s.appCtx)
 	if s.tilemapScene != nil {
 		s.tilemapScene.OnFinish()
 	}
@@ -789,7 +799,7 @@ func (s *PlatformerPhaseScene) drawPause(screen *ebiten.Image) {
 	for x := 0; x < cfg.ScreenWidth; x++ {
 		for y := 0; y < cfg.ScreenWidth; y++ {
 			if x%2 == 0 && y%2 == 0 {
-				vector.DrawFilledRect(screen, float32(x), float32(y), 1, 1, color.Black, false)
+				vector.FillRect(screen, float32(x), float32(y), 1, 1, color.Black, false)
 			}
 		}
 	}

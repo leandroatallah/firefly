@@ -23,6 +23,7 @@ import (
 	"github.com/hajimehoshi/ebiten/v2"
 )
 
+//nolint:gochecknoglobals // shared immutable test colors
 var (
 	fillNRGBA  = color.NRGBA{R: 255, G: 0, B: 0, A: 255} // bright red
 	trackNRGBA = color.NRGBA{R: 0, G: 0, B: 255, A: 255} // bright blue

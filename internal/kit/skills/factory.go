@@ -104,6 +104,15 @@ func FromConfig(char *actors.Character, cfg *schemas.SkillsConfig, deps SkillDep
 		skills = append(skills, shootingSkill)
 	}
 
+	// Click-to-move skill. Reads a world target set by the scene; the factory
+	// only wires mode and arrival tolerance.
+	if cfg.ClickMove != nil && isEnabled(cfg.ClickMove.Enabled) {
+		clickMove := NewClickToMoveSkill()
+		clickMove.SetMode(cfg.ClickMove.Mode)
+		clickMove.SetTolerance(cfg.ClickMove.Tolerance)
+		skills = append(skills, clickMove)
+	}
+
 	// Game-specific skills (e.g. disconnect/reconnect) are wired by the game
 	// layer via the GameSkills hook. Kit stays agnostic of game skill types.
 	if deps.GameSkills != nil {

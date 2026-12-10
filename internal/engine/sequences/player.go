@@ -50,6 +50,11 @@ type SequencePlayer struct {
 
 	backgroundCommands       []sequences.Command
 	consumedOneTimeSequences map[string]struct{}
+
+	// persistentBubbleHold is true while the current sequence holds the
+	// dialogue bubble open (Sequence.KeepBubbleOpen). It guards the matching
+	// release so sequences without the flag never touch the dialogue manager.
+	persistentBubbleHold bool
 }
 
 // NewSequencePlayer creates a new player.
@@ -149,6 +154,12 @@ func (p *SequencePlayer) play(sequence sequences.Sequence) {
 	}
 
 	p.isPlaying = p.lastBlockingIndex >= 0
+
+	// Hold the dialogue bubble open for the whole sequence when requested.
+	// Interrupting an existing hold is handled by Stop above.
+	if seq, ok := sequence.(*Sequence); ok && seq.KeepBubbleOpen {
+		p.setPersistentBubble(true)
+	}
 
 	if config.Get().SequenceDebug {
 		p.debugActive = true
@@ -319,6 +330,7 @@ func (p *SequencePlayer) endSequence() {
 	if !p.blockingEnded {
 		p.endBlockingPhase()
 	}
+	p.setPersistentBubble(false)
 	p.hasActiveCommands = false
 	p.currentSequence = nil
 	p.currentSequencePath = ""
@@ -347,6 +359,30 @@ func (p *SequencePlayer) Stop() {
 	p.blockingEnded = true
 	p.isPlaying = false
 	p.backgroundCommands = nil
+
+	// Release the persistent bubble hold, if any, and clear the dialogue so a
+	// stopped sequence does not leave a frozen bubble on screen.
+	if p.persistentBubbleHold {
+		p.setPersistentBubble(false)
+		if ctx := p.TypedAppContext(); ctx != nil && ctx.DialogueManager != nil {
+			ctx.DialogueManager.Stop()
+		}
+	}
+}
+
+// setPersistentBubble toggles the dialogue manager's persistent-bubble hold,
+// tracking whether this player currently owns it so release is paired and
+// flag-less sequences never touch the dialogue manager.
+func (p *SequencePlayer) setPersistentBubble(enabled bool) {
+	if !enabled && !p.persistentBubbleHold {
+		return
+	}
+	p.persistentBubbleHold = enabled
+	ctx := p.TypedAppContext()
+	if ctx == nil || ctx.DialogueManager == nil {
+		return
+	}
+	ctx.DialogueManager.SetPersistentBubble(enabled)
 }
 
 func (p *SequencePlayer) endBlockingPhase() {

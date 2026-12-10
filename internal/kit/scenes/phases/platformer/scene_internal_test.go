@@ -16,6 +16,8 @@ import (
 // PreserveDeathState hook without depending on any game-layer state vocabulary.
 // The kit scene treats these opaquely; only the game-supplied predicate gives
 // them meaning.
+//
+//nolint:gochecknoglobals // opaque test-only state tokens
 var (
 	preservedState = actors.ActorStateEnum(9001)
 	otherState     = actors.ActorStateEnum(9002)

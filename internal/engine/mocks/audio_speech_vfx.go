@@ -93,6 +93,10 @@ func (m *MockAudioManager) SetVolume(volume float64) {
 	m.VolumeSet = volume
 }
 
+func (m *MockAudioManager) Volume() float64 {
+	return m.VolumeSet
+}
+
 func (m *MockAudioManager) PauseAll() {
 	m.PausedAllCount++
 }
