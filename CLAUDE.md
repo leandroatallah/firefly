@@ -23,7 +23,7 @@ Where to find persistent context across sessions:
 | SDD pipeline (Story → Spec → TDD → Code) | `.agents/WORKFLOW.md` |
 | Testing patterns + coverage priorities | `AGENTS.md` |
 | Engine internals | `internal/engine/README.md` |
-| Combat system | `internal/engine/combat/README.md` |
+| Combat system | `internal/kit/combat/README.md` |
 
 ## Claude Code Notes
 

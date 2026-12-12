@@ -8,15 +8,14 @@ Achieve **80%+ test coverage** across the codebase, prioritizing the engine's en
 
 ## 🔝 Priorities
 
-1. **Entity State Machine (`internal/engine/entity/actors`)**: 63.6% coverage. The `handleState` logic — including the new `StateContributor` hook (ADR-008) — is the most critical and complex part of the engine.
-2. **Level Management (`internal/game/scenes/phases`)**: 18.4% coverage. This is the foundation for all game levels; still the lowest coverage across the codebase.
-3. **Player & Character Logic (`internal/game/entity/actors/player`)**: 60.5% coverage. `WireStateContributors` and the dash/shoot contributors need dedicated branch coverage.
-4. **Sequences (`internal/engine/sequences`)**: 86.4% coverage. Essential for cutscenes and scripted events; per-command `block_sequence` paths now covered.
-5. **Composite Grounded State (`internal/game/entity/actors/states`)**: Sub-state machine (`GroundedState`, `DuckingState`, `DashState`). Each sub-state transition must be independently tested.
-6. **Physics Skills (`internal/engine/physics/skill`)**: 79.5% coverage. `JumpSkill` jump-cut, `DashSkill` tween deceleration, and `ShootingSkill` direction detection.
-7. **Scene Freeze (`internal/engine/scene`)**: `FreezeController` tick/reset logic needs full branch coverage.
-8. **Physics Tween (`internal/engine/physics/tween`)**: `InOutSineTween` interpolation values and `Done()` boundary.
-9. **Combat (`internal/engine/combat/...`)**: `weapon` 96.2%, `projectile` 89.9%, `inventory` 51.5%. Faction gating (`applyDamage` / `resolveDamageable`) and `EnemyShooting` gate chain are both new surface area.
+Ranked by risk, not by percentage. Current figures are in the package table below.
+
+1. **Entity state machine** (`internal/engine/entity/actors`) — `handleState` and the `StateContributor` hook (ADR-008). The most critical and most complex part of the engine.
+2. **Phase scenes** (`internal/kit/scenes/phases/platformer`, `.../beatemup`) — scene lifecycle, pause/dialogue/sequence wiring, goal tracking. Lowest coverage in the codebase; the game-layer scenes are thin routers over these.
+3. **Player & character logic** (`internal/game/entity/actors/player`) — `WireStateContributors`, dash/shoot contributors, input integration.
+4. **Combat** (`internal/kit/combat/...`) — faction gating (`applyDamage` / `resolveDamageable`), `EnemyShooting` gate chain, inventory switch/ammo.
+5. **Scene freeze & physics** (`internal/engine/scene`, `internal/engine/physics/tween`) — `FreezeController` tick/reset, `InOutSineTween` interpolation and `Done()` boundary.
+6. **Sequences** (`internal/engine/sequences`) — command execution, `block_sequence`, one-time / interruptible logic.
 
 ## 🛠 Testing Strategy & Patterns
 
@@ -24,18 +23,18 @@ See **[`.agents/TESTING.md`](.agents/TESTING.md)** for all patterns and examples
 
 ## 📋 Feature Implementation Workflow
 
-See **[`.agents/WORKFLOW.md`](.agents/WORKFLOW.md)** for the complete Spec-Driven Development (SDD) pipeline: Story Architect → Spec Engineer → Mock Generator → TDD Specialist → Feature Implementer → Gatekeeper. The Spec Engineer produces two files: `SPEC.md` (agent-optimized, token-efficient) and `NOTES.md` (human context: risks, rationale, investigation findings).
+See **[`.agents/WORKFLOW.md`](.agents/WORKFLOW.md)** for the complete Spec-Driven Development (SDD) pipeline: Story Architect → Spec Engineer → Mock Generator → TDD Specialist → Feature Implementer → Gatekeeper. The Spec Engineer produces two files: `SPEC.md` (agent-optimized, token-efficient) and `NOTES.md` (human context: design choices, risks, future work). WORKFLOW.md is canonical — this file does not restate the stages.
 
 ## 📋 Standard Workflow for Coverage Tasks
 
-1. **Check Dashboard**: Run `bash scripts/story.sh` to see what is currently in progress across all worktrees.
-2. **Analyze Coverage**: Use the coverage tools to identify gaps:
-...
-3. **Progress**: Mark `[/]` in `PROGRESS.md` when starting; `[x]` when done.
-4. **Identify Gaps**: Read the source file and identify functions or branches with 0% coverage.
-4. **Create Test File**: If it doesn't exist, create `[filename]_test.go`.
-5. **Write Tests**: Follow the patterns in this document and the referenced skills. Ensure you test both "happy paths" and error/edge cases.
-6. **Verify**: Run the test and check the new coverage percentage.
+Coverage work is a **skip-ahead** path through the SDD pipeline (`.agents/WORKFLOW.md` → "When to Skip Ahead"): start at TDD Specialist, not Story Architect.
+
+1. **Check the board**: `bash scripts/story.sh status`, or `make dashboard` for in-progress detail.
+2. **Measure**: `go test ./<package>/ -cover`, or `bash scripts/test_coverage.sh` for the whole repo.
+3. **Progress**: mark `[/]` in the story's `PROGRESS.md` before starting; `[x]` when done.
+4. **Gap**: read the source and list what is untested — 0% functions, uncalled error paths, uncovered branches.
+5. **Test**: add cases to the package's `_test.go`, following `.agents/TESTING.md`. Cover happy paths and error/edge cases.
+6. **Verify**: re-run `-cover` and confirm the package delta is positive.
 
 ## ⚠️ Precautions
 
@@ -70,21 +69,30 @@ func (t *Transition) Draw(_ *ebiten.Image) {}  // Use blank in param list
 
 ## 🔍 Key Packages to Target
 
-| Package | Current Coverage | Focus Area |
+| Package | Coverage | Focus Area |
 | :--- | :--- | :--- |
-| `entity/actors` | 63.6% | `handleState` state machine, `StateContributor` hook (ADR-008), animation logic |
-| `game/scenes/phases` | 18.4% | `PhasesScene` life cycle, goal tracking |
-| `game/entity/actors/player` | 60.5% | `WireStateContributors`, dash/shoot contributors, input integration |
-| `sequences` | 86.4% | Command execution, `block_sequence` flag, one-time / interruptible logic |
-| `entity/items` | 51.7% | Item collection and state transitions |
-| `scene` | 73.2% | Scene transitions and tilemap initialization |
-| `data/i18n` | 100.0% | `I18nManager.Load()` and `T()` methods, error handling |
-| `combat/weapon` | 96.2% | `ProjectileWeapon`, per-state spawn offsets, `EnemyShooting` gate chain |
-| `combat/projectile` | 89.9% | Lifetime, faction-gated damage, impact / despawn VFX |
-| `combat/inventory` | 51.5% | Switch/add/ammo tracking |
-| `physics/skill` | 79.5% | `JumpSkill`, `DashSkill`, `ShootingSkill`, `FromConfig` factory |
-| `kit/actors/platformer` | 35.7% | `PlatformerCharacter` state callbacks, movement blockers, coin tracking |
-| `kit/states` | 100.0% | `IdleSubState[E,I]` transition branches; maintain as kit grows |
+| `engine/entity/actors` | 69.0% | `handleState` state machine, `StateContributor` hook (ADR-008), animation logic |
+| `kit/scenes/phases/platformer` | 27.0% | `PhasesScene` life cycle, pause/dialogue/sequence wiring, goal tracking |
+| `kit/scenes/phases/beatemup` | 26.9% | Beat'em-up phase scene life cycle |
+| `game/entity/actors/player` | 51.0% | `WireStateContributors`, dash/shoot contributors, input integration |
+| `engine/sequences` | 83.3% | Command execution, `block_sequence` flag, one-time / interruptible logic |
+| `engine/scene` | 71.6% | `FreezeController` tick/reset, scene transitions, tilemap initialization |
+| `engine/scene/pause` | 62.8% | Pause overlay input gating |
+| `engine/entity/items` | 49.5% | Item collection and state transitions |
+| `kit/combat/weapon` | 75.2% | `ProjectileWeapon`, per-state spawn offsets, `EnemyShooting` gate chain |
+| `kit/combat/inventory` | 51.5% | Switch/add/ammo tracking |
+| `kit/combat/melee` | 59.8% | Melee controller, combo steps |
+| `kit/combat/projectile` | 90.4% | Lifetime, faction-gated damage, impact / despawn VFX |
+| `kit/skills` | 92.9% | `JumpSkill` jump-cut, `DashSkill` tween deceleration, `ShootingSkill` direction detection |
+| `engine/skill` | 96.3% | `Set` / skill surface; maintain |
+| `engine/physics/tween` | 75.0% | `InOutSineTween` interpolation values and `Done()` boundary |
+| `kit/actors/platformer` | 62.7% | `PlatformerCharacter` state callbacks, movement blockers, coin tracking |
+| `kit/states` | 86.2% | `IdleSubState[E,I]` transition branches; maintain as kit grows |
+| `game/entity/actors/states` | 100.0% | Composite grounded sub-state machine; maintain |
+| `engine/data/i18n` | 100.0% | `I18nManager.Load()` and `T()` methods; maintain |
+| `game/scenes/phases` | 0.0% (no tests) | Thin router (`genres.go`, `router.go`); cover through the kit scene packages |
+
+**Snapshot:** measured 2026-12-10 with `go test ./<pkg>/ -cover`. These numbers decay — treat the **ordering** as the priority, and re-measure before starting any coverage story.
 
 ## 🛠 Story Management Scripts
 

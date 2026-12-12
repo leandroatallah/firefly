@@ -2,6 +2,8 @@
 
 **Scope:** Pipeline stages, story folder format, PROGRESS.md rules. Testing patterns → `.agents/TESTING.md`. Standards → `.agents/constitution.md`.
 
+This file is the **canonical** definition of the pipeline. `AGENTS.md`, `CLAUDE.md`, `README.md`, and the `agent-workflow` skill link here instead of restating the stages.
+
 A multi-agent workflow for implementing features with formal specification and TDD. The spec is the source of truth — code is its expression.
 
 ## Entry Point
@@ -31,6 +33,8 @@ Each story moves through the pipeline as a self-contained folder:
 
 `PROGRESS.md` is the single source of truth for **per-story pipeline state**. Every agent updates it before finishing.
 
+Epic `EPIC.md` and `ROADMAP.md` files hold **intent and sequencing** — goals, dependencies, what comes next. They must not be edited to mirror pipeline state: a story's lane and stage are read from its own folder, never from an epic table.
+
 For **cross-story sequencing** (what to work on next, dependencies between stories), see the active epic's `ROADMAP.md` under `.agents/work/epics/[epic]/ROADMAP.md`. The epic index is at [`.agents/work/ROADMAP.md`](work/ROADMAP.md). Story IDs do not imply execution order.
 
 ## PROGRESS.md Format
@@ -51,9 +55,13 @@ For **cross-story sequencing** (what to work on next, dependencies between stori
 ```
 
 **Rules:**
-- Checklist only — no log entries, no timestamps, no narrative.
 - Mark `[/]` when starting a stage; `[x]` when done; `[-]` when skipping with a one-line reason on the same line.
-- If you need to record a design decision or notable finding, add it to `NOTES.md` instead.
+- **One `## Log` entry per stage transition**, written after the work: no STARTED/FINISHED pairs.
+- Entry format, exactly: `- [Model] [Agent] [YYYY-MM-DD]: [decision or outcome, ≤2 sentences]`
+  Example: `- [Claude] [Gatekeeper] 2026-07-21: REJECTED — unused mock helper fails lint. Backtrack to Feature Implementer.`
+- Include rejection and backtrack entries. They are the most valuable lines in the file.
+- Cap it at one entry per stage plus rejections. Investigation narrative and rationale belong in `NOTES.md`.
+- The dashboard and kanban parse this file. Keep `- [ ]` / `- [/]` / `- [x]` at line start and the log format above exact.
 
 ## Pipeline Stages
 
@@ -92,8 +100,8 @@ Spec Engineer fills this in. If the story is testable in isolation, provide the 
 
 ### 3. Mock Generator (`@mock-generator`)
 Inspects `internal/engine/contracts/` and `internal/engine/mocks/`, generates or updates mocks required by the spec.
-- If spec requires mocks: generates them, updates `PROGRESS.md` with `[x]`, logs `[FINISHED]`.
-- If spec has no contracts (e.g., leaf-utility package): marks `PROGRESS.md` with `[-]`, logs `[SKIPPED]` with reason.
+- If spec requires mocks: generates them, marks `[x]`, adds one log entry.
+- If spec has no contracts (e.g., leaf-utility package): marks `[-]` with the reason inline, adds one log entry.
 
 ### 4. TDD Specialist (`@tdd-specialist`)
 Writes failing `_test.go` files (Red phase) that exactly match the Spec's acceptance criteria.
@@ -104,7 +112,7 @@ Writes the minimum production code to make the failing tests pass (Green phase).
 - Updates `PROGRESS.md` with production file path(s).
 
 ### 6. Workflow Gatekeeper (`@workflow-gatekeeper`)
-Validates spec compliance, TDD cycle, and code quality. Runs Coverage Analyzer to confirm a positive delta. Only if all checks pass, runs `golangci-lint run ./...` as the final gate.
+Validates spec compliance, TDD cycle, and code quality. Measures coverage for the changed packages (`go test ./<pkg>/ -cover`) and confirms a positive delta. Only if all checks pass, runs `golangci-lint run ./...` as the final gate.
 - Updates `PROGRESS.md` to `✅ Done`.
 - Moves folder from `active/` to `done/` using `bash scripts/story.sh done <id-slug>`.
 
@@ -115,8 +123,7 @@ Validates spec compliance, TDD cycle, and code quality. Runs Coverage Analyzer t
       ↓
 Story Architect → Spec Engineer → Mock Generator → TDD Specialist → Feature Implementer → Gatekeeper
                                                                                                ↓
-                                                                                     Coverage Analyzer
-                                                                                     (verification only)
+                                                                              coverage delta check (in-gate)
 ```
 
 ## When to Use the Full Pipeline

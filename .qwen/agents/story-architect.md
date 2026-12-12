@@ -79,7 +79,7 @@ Acts as the "Product Owner". Translates feature requests into behavioral User St
   - Bounded Context.
   - Acceptance Criteria (numbered, one line each).
   - Behavioral edge cases (bullet list, no prose).
-- `.agents/work/backlog/[ID]-[slug]/PROGRESS.md` with initial pipeline status and a `## Log` entry: `Story Architect [date]: USER_STORY.md created.`
+- `.agents/work/backlog/[ID]-[slug]/PROGRESS.md` with initial pipeline status and one `## Log` entry in the canonical format: `- [Model] [Story Architect] [YYYY-MM-DD]: USER_STORY.md created. [scope, ≤1 sentence]`
 
 ## Token Optimization Rules
 

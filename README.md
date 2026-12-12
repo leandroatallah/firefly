@@ -26,7 +26,7 @@ A minimal, clean boilerplate for starting new game projects with Ebitengine, bas
 - **[`.agents/work/`](.agents/work/)**: Active, backlog, and done stories — source of truth for in-progress work.
 - **[`AGENTS.md`](AGENTS.md)**: Testing strategy, patterns, coverage guidelines, and code style rules for agent work.
 - `internal/engine/README.md`: Details about the engine core.
-- `internal/engine/combat/README.md`: Combat system overview (weapons, projectiles, inventory).
+- `internal/kit/combat/README.md`: Combat system overview (weapons, projectiles, inventory).
 - `internal/game/`: Example game implementation (menu + platformer phases).
 - `docs/adr/`: Architecture Decision Records explaining key non-obvious design choices:
   - [ADR-001](docs/adr/ADR-001-fp16-fixed-point-arithmetic.md) — FP16 fixed-point arithmetic for positions
