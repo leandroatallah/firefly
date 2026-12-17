@@ -96,7 +96,7 @@ func (t *Transition) Draw(_ *ebiten.Image) {}  // Use blank in param list
 
 ## 🛠 Story Management Scripts
 
-For **what to work on next** and cross-story dependencies, read the active epic's ROADMAP — see [`.agents/work/ROADMAP.md`](.agents/work/ROADMAP.md) for the epic index. Story IDs do not imply execution order.
+For **what to work on next** and cross-story dependencies, read the active epic's ROADMAP — see [`.agents/work/ROADMAP.md`](.agents/work/ROADMAP.md) for the epic index. Story IDs do not imply execution order. For lasting decisions and lessons from Firefly-era stories `001`–`077`, read [`.agents/work/HISTORY.md`](.agents/work/HISTORY.md).
 
 Use these scripts to manage story lifecycle. Do **not** move folders manually.
 

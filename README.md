@@ -23,7 +23,8 @@ A minimal, clean boilerplate for starting new game projects with Ebitengine, bas
 ## Documentation
 
 - **[`.agents/WORKFLOW.md`](.agents/WORKFLOW.md)**: Spec-Driven Development (SDD) pipeline for implementing features with formal specs and TDD.
-- **[`.agents/work/`](.agents/work/)**: Active, backlog, and done stories — source of truth for in-progress work.
+- **[`.agents/work/`](.agents/work/)**: Active, backlog, and done stories, plus history — source of truth for in-progress work.
+- **[`.agents/work/HISTORY.md`](.agents/work/HISTORY.md)**: Lasting decisions and lessons from stories `001`–`077`.
 - **[`AGENTS.md`](AGENTS.md)**: Testing strategy, patterns, coverage guidelines, and code style rules for agent work.
 - `internal/engine/README.md`: Details about the engine core.
 - `internal/kit/combat/README.md`: Combat system overview (weapons, projectiles, inventory).

@@ -37,6 +37,8 @@ Epic `EPIC.md` and `ROADMAP.md` files hold **intent and sequencing** — goals, 
 
 For **cross-story sequencing** (what to work on next, dependencies between stories), see the active epic's `ROADMAP.md` under `.agents/work/epics/[epic]/ROADMAP.md`. The epic index is at [`.agents/work/ROADMAP.md`](work/ROADMAP.md). Story IDs do not imply execution order.
 
+Before writing a new story, read [`.agents/work/HISTORY.md`](work/HISTORY.md) for lasting decisions and lessons from stories `001`–`077`. The source story folders live in this repository under `.agents/work/done/`.
+
 ## PROGRESS.md Format
 
 ```markdown

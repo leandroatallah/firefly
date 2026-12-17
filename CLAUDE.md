@@ -17,6 +17,7 @@ Where to find persistent context across sessions:
 | Why a design decision was made | `docs/adr/` |
 | Ubiquitous language + non-negotiable standards | `.agents/constitution.md` |
 | Active / backlog / done stories | `.agents/work/` |
+| Historical decisions and lessons from stories `001`–`077` | `.agents/work/HISTORY.md` |
 | Active epic (goal, AC, child stories) | `.agents/work/epics/[epic]/EPIC.md` |
 | Cross-story sequencing (what to do next, dependencies) | `.agents/work/epics/[epic]/ROADMAP.md` |
 | Epic index (what epics exist) | `.agents/work/ROADMAP.md` |
